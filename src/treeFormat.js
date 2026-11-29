@@ -24,6 +24,11 @@
 		WorkspaceY (Vector3Value)
 
 	ObjectValue references use the Rojo "Rojo_Id" and "Rojo_Target_Value" attributes.
+
+	Node names: a Rojo project can not have two children with the same name, because they are
+	JSON keys. So the key of a node folder is unique, and the "BeeTrees_Name" attribute keeps the
+	name that the editor shows when it is different from the key (for example a second "Attack"
+	node has the key "Attack_2"). The runtime does not use node names, except "Root".
 */
 
 "use strict";
@@ -35,6 +40,9 @@ const TREE_TAG = "_BTree";
 const RESERVED_NAMES = ["Type", "Position", "Size", "Outputs", "Parameters", "Weight", "Link"];
 
 const ROOT_CHILDREN = ["Nodes", "Zoom", "WorkspaceX", "WorkspaceY"];
+
+// The attribute that keeps the shown name of a node when it is different from its folder key
+const NAME_ATTRIBUTE = "BeeTrees_Name";
 
 function newId() {
 	let id = "bt-";
@@ -152,13 +160,16 @@ function parseTree(text) {
 	const rawOutputs = new Map();
 	const rawLinks = new Map();
 
-	for (const name of Object.keys(nodesFolder)) {
-		const folder = nodesFolder[name];
-		if (name.startsWith("$") || !isObject(folder)) {
+	for (const key of Object.keys(nodesFolder)) {
+		const folder = nodesFolder[key];
+		if (key.startsWith("$") || !isObject(folder)) {
 			continue;
 		}
 
 		const attributes = isObject(folder.$attributes) ? Object.assign({}, folder.$attributes) : {};
+		const shownName = attributes[NAME_ATTRIBUTE];
+		const name = typeof shownName === "string" && shownName !== "" ? shownName : key;
+		delete attributes[NAME_ATTRIBUTE];
 		let id = typeof attributes.Rojo_Id === "string" && attributes.Rojo_Id !== "" ? attributes.Rojo_Id : newId();
 		while (usedIds.has(id)) {
 			id = newId();
@@ -171,6 +182,7 @@ function parseTree(text) {
 		const node = {
 			id: id,
 			name: name,
+			key: key,
 			type: typeof typeValue === "string" && typeValue !== "" ? typeValue : "Task",
 			position: parsePosition(readValue(folder.Position)),
 			size: Array.isArray(sizeValue)
@@ -288,9 +300,61 @@ function parseTree(text) {
 	return tree;
 }
 
-function serializeNode(node, index) {
+// The folder key that a node name gives, before it is made unique
+function baseKey(node) {
+	if (node.name === "Root") {
+		return "Root";
+	}
+	if (!node.name) {
+		return "Node";
+	}
+	// A key that starts with "$" is a Rojo field, not a child
+	return node.name.startsWith("$") ? "_" + node.name : node.name;
+}
+
+/**
+ * Gives each node a unique folder key. A node keeps its key from the file while the key still
+ * fits its name, so the keys of other nodes do not change when one node is renamed.
+ * The task module is a child of the node folder with the same key, so a key can not be the
+ * name of another child of the folder (RESERVED_NAMES).
+ */
+function folderKeys(nodes) {
+	const keys = new Map();
+	const used = new Set();
+	const fits = (key, base) => key === base || (key.startsWith(base + "_") && /^\d+$/.test(key.slice(base.length + 1)));
+	const free = (key) => !used.has(key) && !RESERVED_NAMES.includes(key);
+	// The active root first: the runtime finds it by the name "Root"
+	const ordered = nodes.filter((node) => node.name === "Root").concat(nodes.filter((node) => node.name !== "Root"));
+	for (const node of ordered) {
+		const base = baseKey(node);
+		if (typeof node.key === "string" && fits(node.key, base) && free(node.key)) {
+			keys.set(node, node.key);
+			used.add(node.key);
+		}
+	}
+	for (const node of ordered) {
+		if (keys.has(node)) {
+			continue;
+		}
+		const base = baseKey(node);
+		let key = base;
+		let counter = 2;
+		while (!free(key)) {
+			key = base + "_" + counter;
+			counter++;
+		}
+		keys.set(node, key);
+		used.add(key);
+	}
+	return keys;
+}
+
+function serializeNode(node, index, key) {
 	const folder = { $className: "Folder" };
 	folder.$attributes = Object.assign({}, node.attributes || {}, { Rojo_Id: node.id });
+	if (node.name !== key) {
+		folder.$attributes[NAME_ATTRIBUTE] = node.name;
+	}
 	Object.assign(folder, node.folderExtra || {});
 
 	folder.Type = valueInstance("StringValue", node.type);
@@ -315,7 +379,7 @@ function serializeNode(node, index) {
 	if (node.link) {
 		folder.Link = objectValueInstance(node.link);
 	} else if (node.task && node.task.path) {
-		folder[node.name] = { $path: node.task.path };
+		folder[key] = { $path: node.task.path };
 	}
 
 	const extra = node.extra || {};
@@ -360,8 +424,9 @@ function serializeTree(tree, previous) {
 	}
 
 	root.Nodes = { $className: "Folder" };
+	const keys = folderKeys(tree.nodes);
 	tree.nodes.forEach((node, i) => {
-		root.Nodes[node.name] = serializeNode(node, i + 1);
+		root.Nodes[keys.get(node)] = serializeNode(node, i + 1, keys.get(node));
 	});
 	root.Zoom = valueInstance("NumberValue", round(tree.zoom));
 	root.WorkspaceX = valueInstance("Vector3Value", [round(tree.workspaceX[0]), round(tree.workspaceX[1]), 0]);
@@ -411,6 +476,7 @@ function createTree(name) {
 module.exports = {
 	TREE_TAG,
 	RESERVED_NAMES,
+	NAME_ATTRIBUTE,
 	newId,
 	isTreeProject,
 	parseTree,

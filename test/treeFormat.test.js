@@ -75,4 +75,37 @@ assert.deepStrictEqual(repaired.nodes.find((n) => n.id === "bt-rep").outputs, []
 assert.throws(() => format.parseTree("{\"name\": \"x\", \"tree\": {\"$className\": \"DataModel\"}}"), /not a behavior tree/);
 assert.throws(() => format.parseTree("{"), /not valid JSON/);
 
+// Node names do not have to be unique: the folder key is unique, and an attribute keeps the shown name
+{
+	const tree = format.createTree("Names");
+	const make = (id, name, extra) => Object.assign({ id: id, name: name, type: "Task", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} }, extra || {});
+	tree.nodes.push(make("bt-a1", "Attack", { task: { path: "Attack.luau" } }));
+	tree.nodes.push(make("bt-a2", "Attack", { task: { path: "Attack_2.luau" } }));
+	tree.nodes.push(make("bt-type", "Type"));
+	tree.nodes.push(make("bt-dollar", "$weird"));
+	const json = JSON.parse(format.serializeTree(tree));
+	const folders = json.tree.Nodes;
+	assert.ok(folders.Attack && folders.Attack_2, "Two nodes with the same name get different keys");
+	assert.strictEqual(folders.Attack.$attributes.BeeTrees_Name, undefined, "No attribute when the name is the key");
+	assert.strictEqual(folders.Attack_2.$attributes.BeeTrees_Name, "Attack");
+	assert.deepStrictEqual(folders.Attack_2.Attack_2, { $path: "Attack_2.luau" }, "The task module has the folder key");
+	assert.ok(folders.Type_2 && folders.Type_2.$attributes.BeeTrees_Name === "Type", "A reserved name gets another key");
+	assert.ok(folders._$weird && folders._$weird.$attributes.BeeTrees_Name === "$weird", "A name with $ gets another key");
+	assert.ok(folders.Root && !folders.Root.$attributes.BeeTrees_Name, "The active root keeps the key Root");
+
+	// The names come back, and the attribute does not show in the node attributes
+	const parsed = format.parseTree(JSON.stringify(json));
+	assert.deepStrictEqual(parsed.nodes.map((node) => node.name), ["Root", "Attack", "Attack", "Type", "$weird"]);
+	assert.ok(parsed.nodes.every((node) => node.attributes.BeeTrees_Name === undefined));
+
+	// Keys stay stable: a rename of the first "Attack" does not move the key of the second
+	parsed.nodes[1].name = "Strike";
+	const renamed = JSON.parse(format.serializeTree(parsed, json)).tree.Nodes;
+	assert.ok(renamed.Strike && renamed.Attack_2 && renamed.Attack_2.$attributes.BeeTrees_Name === "Attack");
+
+	// A second save of an unchanged tree gives the same text
+	const text = format.serializeTree(parsed, json);
+	assert.strictEqual(format.serializeTree(format.parseTree(text), JSON.parse(text)), text);
+}
+
 console.log("All tree format tests passed.");

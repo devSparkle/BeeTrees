@@ -146,6 +146,7 @@ async function cachedTreeNames() {
 
 /**
  * Finds the text range of the folder of a node in the tree file, for the Problems panel.
+ * "name" is the folder key, which can be different from the shown name.
  */
 function nodeRange(document, name) {
 	const text = document.getText();
@@ -225,7 +226,7 @@ class TreeEditorProvider {
 		this.diagnostics.set(document.uri, problems.map((problem) => {
 			const node = problem.nodeId ? byId.get(problem.nodeId) : undefined;
 			const diagnostic = new vscode.Diagnostic(
-				node ? nodeRange(document, node.name) : new vscode.Range(0, 0, 0, 0),
+				node ? nodeRange(document, node.key || node.name) : new vscode.Range(0, 0, 0, 0),
 				node ? node.name + ": " + problem.message : problem.message,
 				problem.severity === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning
 			);

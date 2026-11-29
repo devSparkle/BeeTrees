@@ -13,7 +13,6 @@
 	const NODE_MIN = [100, 42];
 	const NODE_MAX = [300, 600];
 	const COMMENT_MAX = [1200, 1200];
-	const RESERVED_NAMES = ["Type", "Position", "Size", "Outputs", "Parameters", "Weight", "Link"];
 	const SVG_NS = "http://www.w3.org/2000/svg";
 	const FIELD_CONTEXT = JSON.stringify({ webviewSection: "field", preventDefaultContextMenuItems: false });
 
@@ -283,18 +282,6 @@
 		return result;
 	}
 
-	function uniqueName(base) {
-		const names = new Set(tree.nodes.map((node) => node.name));
-		if (!names.has(base) && base !== "Root") {
-			return base;
-		}
-		let i = 2;
-		while (names.has(base + i)) {
-			i++;
-		}
-		return base + i;
-	}
-
 	function newNodeName() {
 		const names = new Set(tree.nodes.map((node) => node.name));
 		let i = tree.nodes.length + 1;
@@ -304,21 +291,14 @@
 		return "Node" + i;
 	}
 
+	// Names do not have to be unique: the file gives each node folder a unique key (see src/treeFormat.js).
+	// Only "Root" is special, because the runtime finds the active root by that name.
 	function validateName(node, name) {
-		if (!name) {
+		if (!name.trim()) {
 			return "A node name can not be empty.";
-		}
-		if (name.startsWith("$")) {
-			return "A node name can not start with \"$\".";
 		}
 		if (name === "Root") {
 			return "Can't name a node \"Root\"!";
-		}
-		if (RESERVED_NAMES.includes(name)) {
-			return "\"" + name + "\" is a reserved name.";
-		}
-		if (tree.nodes.some((other) => other !== node && other.name === name)) {
-			return "There is already a node with the name \"" + name + "\".";
 		}
 		return null;
 	}
@@ -540,7 +520,7 @@
 		}
 		const world = screenToWorld(mouse.x, mouse.y);
 		const copy = createNode("Task", null, world);
-		copy.name = uniqueName(node.name);
+		copy.name = node.name;
 		copy.link = node.id;
 		copy.size = node.size.slice();
 		placeCopy(copy, node);

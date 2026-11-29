@@ -29,7 +29,7 @@ Guard (Folder, tag "_BTree")
   Zoom, WorkspaceX, WorkspaceY
 ```
 
-The `Outputs` and `Link` ObjectValues point to node folders through the `Rojo_Id` and `Rojo_Target_Value` attributes.
+The `Outputs` and `Link` ObjectValues point to node folders through the `Rojo_Id` and `Rojo_Target_Value` attributes. When a node folder has a different name from its node (for example when two nodes have the same name), the `BeeTrees_Name` attribute keeps the node name.
 
 The tree name is the name of the folder and the `name` field in `default.project.json`. Tree nodes use this name as their `TreeID`.
 
@@ -121,8 +121,6 @@ Tree:Run(entity)
 ## Notes
 
 - When you delete a task node, its task file stays on disk.
-- Node names must be unique in a tree, because they are JSON keys. A linked duplicate thus gets a number after its name (for example `Attack2`). The runtime does not use node names, except `Root`.
-- A node cannot have the name of a node folder child (`Type`, `Position`, `Size`, `Outputs`, `Parameters`, `Weight`, `Link`). The task module has the same name as its node, so this prevents a name conflict.
 - The editor does not let you make a connection that makes a loop.
 - Pan and zoom go into the file only together with another change, so the file does not become "dirty" when you only look at a tree.
 - There is no live debugger. The game cannot send data to Visual Studio Code.
