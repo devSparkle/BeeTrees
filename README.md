@@ -106,7 +106,9 @@ Tree:Run(entity)
 
 ## Development
 
-The extension has no build steps and no runtime dependencies. Open this folder in VS Code and push `F5` to start an Extension Development Host with the example project. Before it starts, the "Pull submodules" task runs `git submodule update --init` to get the runtime modules of the example project.
+The extension has no build steps. Open this folder in VS Code and push `F5` to start an Extension Development Host with the example project. Before it starts, the "Prepare" task runs `bun install` to get the dependencies and `git submodule update --init` to get the runtime modules of the example project.
+
+The webview uses [codicons](https://github.com/microsoft/vscode-codicons) from the `@vscode/codicons` package in `node_modules`. To update it, change its version in `package.json` and run `bun install`.
 
 The development scripts use [Bun](https://bun.sh).
 

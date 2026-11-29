@@ -12,6 +12,22 @@
 				"reveal": "silent"
 			},
 			"problemMatcher": []
+		},
+		{
+			"label": "Install dependencies",
+			"detail": "Gets the packages in package.json (codicons).",
+			"type": "shell",
+			"command": "bun install",
+			"presentation": {
+				"reveal": "silent"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Prepare",
+			"detail": "Runs the tasks that are necessary before the extension starts.",
+			"dependsOn": ["Install dependencies", "Pull submodules"],
+			"problemMatcher": []
 		}
 	]
 }

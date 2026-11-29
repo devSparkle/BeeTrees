@@ -46,6 +46,7 @@
 		errorText: document.getElementById("error-text"),
 		errorOpenText: document.getElementById("error-open-text"),
 		toast: document.getElementById("toast"),
+		toastText: document.getElementById("toast-text"),
 		treeNames: document.getElementById("tree-names")
 	};
 
@@ -87,13 +88,11 @@
 		return element;
 	}
 
-	function icon(pathData) {
-		const svg = document.createElementNS(SVG_NS, "svg");
-		svg.setAttribute("viewBox", "0 0 24 24");
-		const path = document.createElementNS(SVG_NS, "path");
-		path.setAttribute("d", pathData);
-		svg.appendChild(path);
-		return svg;
+	// Makes a codicon (the icon font of VS Code). See https://microsoft.github.io/vscode-codicons/
+	function icon(name) {
+		const element = el("span", "codicon codicon-" + name);
+		element.setAttribute("aria-hidden", "true");
+		return element;
 	}
 
 	function isTyping(target) {
@@ -101,7 +100,7 @@
 	}
 
 	function showToast(text) {
-		els.toast.textContent = text;
+		els.toastText.textContent = text;
 		els.toast.hidden = false;
 		clearTimeout(toastTimer);
 		toastTimer = setTimeout(() => {
@@ -517,7 +516,7 @@
 
 		const dragger = el("div", "dragger");
 		dragger.title = "Drag";
-		dragger.appendChild(icon("M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"));
+		dragger.appendChild(icon("move"));
 		gui.appendChild(dragger);
 
 		gui.appendChild(el("div", "node-bg"));
@@ -599,13 +598,13 @@
 		// Option buttons
 		const options = el("div", "options");
 		if (node.type === "Task" || node.type === "Tree") {
-			options.appendChild(optionButton(node.type === "Task" ? "Edit" : "Open Tree", "M4 20h4L19 9l-4-4L4 16zM14 6l4 4", () => editNode(node)));
+			options.appendChild(optionButton(node.type === "Task" ? "Edit" : "Open Tree", "edit", () => editNode(node)));
 		}
 		if (!node.link) {
-			options.appendChild(optionButton("Duplicate", "M8 8h12v12H8zM4 16V4h12", () => duplicateNode(node)));
+			options.appendChild(optionButton("Duplicate", "copy", () => duplicateNode(node)));
 		}
 		if (node.type === "Task") {
-			options.appendChild(optionButton("Linked Duplicate", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", () => linkedDuplicateNode(node)));
+			options.appendChild(optionButton("Linked Duplicate", "link", () => linkedDuplicateNode(node)));
 		}
 		gui.appendChild(options);
 
@@ -614,10 +613,11 @@
 		return gui;
 	}
 
-	function optionButton(label, pathData, action) {
+	function optionButton(label, iconName, action) {
 		const button = el("button", "option");
 		button.title = label;
-		button.appendChild(icon(pathData));
+		button.setAttribute("aria-label", label);
+		button.appendChild(icon(iconName));
 		button.addEventListener("click", (event) => {
 			event.stopPropagation();
 			action();
@@ -659,7 +659,12 @@
 		const parameter = node.params[key];
 
 		if (typeof parameter.value === "boolean") {
-			const button = el("button", "param-value param-bool", parameter.value ? (paramInfo.TrueText || "✓") : (paramInfo.FalseText || ""));
+			const button = el("button", "param-value param-bool", parameter.value ? paramInfo.TrueText : paramInfo.FalseText);
+			button.setAttribute("role", "checkbox");
+			button.setAttribute("aria-checked", String(parameter.value));
+			if (parameter.value && !paramInfo.TrueText) {
+				button.appendChild(icon("check"));
+			}
 			button.addEventListener("click", () => {
 				parameter.value = !parameter.value;
 				commit();
@@ -715,7 +720,7 @@
 
 		const dragger = el("div", "dragger");
 		dragger.title = "Drag";
-		dragger.appendChild(icon("M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"));
+		dragger.appendChild(icon("move"));
 		gui.appendChild(dragger);
 		gui.appendChild(el("div", "node-bg"));
 
@@ -757,16 +762,16 @@
 		}
 
 		const options = el("div", "options comment-options");
-		options.appendChild(optionButton("Edit", "M4 20h4L19 9l-4-4L4 16zM14 6l4 4", () => {
+		options.appendChild(optionButton("Edit", "edit", () => {
 			label.hidden = true;
 			box.hidden = false;
 			box.focus();
 		}));
-		options.appendChild(optionButton("Text Scaled", "M4 7V5h16v2M12 5v14M9 19h6", () => {
+		options.appendChild(optionButton("Text Scaled", "text-size", () => {
 			node.params.TextScaled = { className: "BoolValue", value: !scaled };
 			commit();
 		}));
-		options.appendChild(optionButton("Align Center", "M4 6h16M7 10h10M4 14h16M7 18h10", () => {
+		options.appendChild(optionButton("Align Center", "layout-centered", () => {
 			node.params.CenterAligned = { className: "BoolValue", value: !centered };
 			commit();
 		}));

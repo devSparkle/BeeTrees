@@ -34,21 +34,21 @@
 		return [String(text)];
 	}
 
-	// Icons are 24x24 SVG path data, drawn with a stroke.
+	// Icons are codicon names. See https://microsoft.github.io/vscode-codicons/
 	const ICONS = {
-		Sequence: "M4 6h10M4 12h10M4 18h10M17 4l3 2-3 2M17 10l3 2-3 2M17 16l3 2-3 2",
-		Selector: "M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.5v.5M4 4h16v16H4z",
-		Random: "M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01",
-		While: "M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4",
-		Invert: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3",
-		Succeed: "M4 12.5l5 5L20 6.5",
-		Fail: "M6 6l12 12M18 6L6 18",
-		Repeat: "M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3",
-		Task: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
-		"Blackboard Query": "M3 5h18v12H3zM8 21l4-4 4 4M7 9h6M7 13h10",
-		Tree: "M4 12h13M13 7l5 5-5 5M20 5v14",
-		Root: "M12 9a3 3 0 1 0 0 .01M12 12v4M12 16l-6 4M12 16l6 4M12 6V3",
-		Comment: "M4 5h16v11H9l-5 4z"
+		Sequence: "list-ordered",
+		Selector: "question",
+		Random: "symbol-misc",
+		While: "sync",
+		Invert: "arrow-swap",
+		Succeed: "pass",
+		Fail: "error",
+		Repeat: "debug-rerun",
+		Task: "symbol-method",
+		"Blackboard Query": "database",
+		Tree: "type-hierarchy",
+		Root: "debug-start",
+		Comment: "comment"
 	};
 
 	const nodes = {

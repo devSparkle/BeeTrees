@@ -22,7 +22,10 @@
 	"main": "./extension.js",
 	"scripts": {
 		"test": "bun test/treeFormat.test.js",
-		"package": "bunx @vscode/vsce package --no-dependencies --allow-missing-repository"
+		"package": "bun install --frozen-lockfile && bunx @vscode/vsce package --allow-missing-repository"
+	},
+	"dependencies": {
+		"@vscode/codicons": "0.0.46-24"
 	},
 	"contributes": {
 		"customEditors": [

@@ -6,3 +6,11 @@ examples/**
 test/**
 **/*.vsix
 .gitignore
+# The webview only uses the codeicons font and its CSS. Excluding the rest here
+# massively reduces package size.
+node_modules/@vscode/codicons/**
+!node_modules/@vscode/codicons/dist/codicon.css
+!node_modules/@vscode/codicons/dist/codicon.ttf
+!node_modules/@vscode/codicons/LICENSE
+!node_modules/@vscode/codicons/LICENSE-CODE
+bun.lock

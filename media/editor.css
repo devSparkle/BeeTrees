@@ -5,24 +5,34 @@
 	Licensed under the GNU General Public License, version 3. See LICENSE.
 */
 
-:root {
-	--bg: #2e2e2e;
-	--grid-minor: rgba(255, 255, 255, 0.035);
-	--grid-major: rgba(255, 255, 255, 0.08);
-	--panel: #3a3a3a;
-	--panel-dark: #2a2a2a;
-	--text: #ffffff;
-	--muted: #c8c8c8;
-	--port: rgb(112, 186, 255);
-	--line: #f0f0f0;
-	--close: rgb(152, 52, 52);
+/*
+	All colors come from the VS Code theme (--vscode-* variables), so the editor
+	follows light, dark and high contrast themes. Do not add fixed colors here.
+	Theme color reference: https://code.visualstudio.com/api/references/theme-color
+*/
 
-	--Composite: linear-gradient(90deg, #a453c7, #a453c7);
-	--Decorator: linear-gradient(90deg, #3b8820, #53b92a 49%, #4dac27);
-	--Leaf: linear-gradient(90deg, #1ea3c8, #1ea3c8);
-	--Root: linear-gradient(90deg, #c60000, #ff7d00);
-	--RootInactive: linear-gradient(90deg, #888888, #505050);
-	--Comment: linear-gradient(90deg, rgba(252, 252, 252, 0.2), rgba(106, 106, 106, 0.2));
+:root {
+	--bg: var(--vscode-editor-background);
+	--fg: var(--vscode-editor-foreground);
+	--widget-bg: var(--vscode-editorWidget-background);
+	--widget-fg: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+	--widget-border: var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	--widget-shadow: 0 0 8px 2px var(--vscode-widget-shadow, transparent);
+	--muted: var(--vscode-descriptionForeground);
+	--focus: var(--vscode-focusBorder);
+	--hover: var(--vscode-toolbar-hoverBackground);
+	--grid-minor: color-mix(in srgb, var(--fg) 4%, transparent);
+	--grid-major: color-mix(in srgb, var(--fg) 9%, transparent);
+	--line: color-mix(in srgb, var(--fg) 65%, transparent);
+	--line-hover: var(--focus);
+
+	/* Node categories */
+	--Composite: var(--vscode-charts-purple);
+	--Decorator: var(--vscode-charts-green);
+	--Leaf: var(--vscode-charts-blue);
+	--Root: var(--vscode-charts-red);
+	--RootInactive: var(--vscode-disabledForeground);
+	--Comment: var(--muted);
 }
 
 * {
@@ -37,9 +47,9 @@ body {
 	height: 100%;
 	overflow: hidden;
 	background: var(--bg);
-	color: var(--text);
-	font-family: var(--vscode-font-family, "Segoe UI", sans-serif);
-	font-size: 13px;
+	color: var(--vscode-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: var(--vscode-font-size, 13px);
 	user-select: none;
 }
 
@@ -55,8 +65,69 @@ textarea {
 	color: inherit;
 }
 
+:focus {
+	outline: none;
+}
+
+:focus-visible {
+	outline: 1px solid var(--focus);
+	outline-offset: -1px;
+}
+
 [hidden] {
 	display: none !important;
+}
+
+[data-category="Composite"] {
+	--category: var(--Composite);
+}
+
+[data-category="Decorator"] {
+	--category: var(--Decorator);
+}
+
+[data-category="Leaf"] {
+	--category: var(--Leaf);
+}
+
+[data-category="Root"] {
+	--category: var(--Root);
+}
+
+[data-category="RootInactive"] {
+	--category: var(--RootInactive);
+}
+
+[data-category="Comment"] {
+	--category: var(--Comment);
+}
+
+/* Primary and secondary buttons, as in VS Code dialogs */
+
+.button {
+	height: 26px;
+	padding: 0 12px;
+	border: 1px solid var(--vscode-button-border, transparent);
+	border-radius: 2px;
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+
+.button:hover {
+	background: var(--vscode-button-hoverBackground);
+}
+
+.button:focus-visible {
+	outline-offset: 2px;
+}
+
+.button.secondary {
+	background: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
+}
+
+.button.secondary:hover {
+	background: var(--vscode-button-secondaryHoverBackground);
 }
 
 /* ---------------------------------------------------------------- Workspace */
@@ -102,13 +173,6 @@ textarea {
 	height: 0;
 }
 
-#vignette {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.45);
-}
-
 /* ---------------------------------------------------------------- Lines */
 
 .line-hit {
@@ -121,7 +185,7 @@ textarea {
 .line-stroke {
 	fill: none;
 	stroke: var(--line);
-	stroke-width: 5;
+	stroke-width: 3;
 	stroke-linecap: round;
 	pointer-events: none;
 }
@@ -132,11 +196,11 @@ textarea {
 }
 
 .line:hover .line-stroke {
-	stroke: #ffd84a;
+	stroke: var(--line-hover);
 }
 
 .line:hover .line-arrow {
-	fill: #ffd84a;
+	fill: var(--line-hover);
 }
 
 .temp-line .line-stroke {
@@ -147,10 +211,11 @@ textarea {
 	position: absolute;
 	transform: translate(-50%, -50%);
 	width: 44px;
-	height: 26px;
-	border-radius: 4px;
-	background: linear-gradient(90deg, #d07a1a, #f0a030);
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+	height: 22px;
+	border-radius: 11px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	box-shadow: var(--widget-shadow);
 	z-index: 3;
 }
 
@@ -158,10 +223,15 @@ textarea {
 	width: 100%;
 	height: 100%;
 	border: none;
+	border-radius: inherit;
 	outline: none;
 	background: transparent;
 	text-align: center;
 	font-weight: 600;
+}
+
+.weight input:focus {
+	box-shadow: 0 0 0 1px var(--focus);
 }
 
 /* ---------------------------------------------------------------- Nodes */
@@ -169,80 +239,45 @@ textarea {
 .node {
 	position: absolute;
 	z-index: 1;
+	color: var(--widget-fg);
 }
 
 .node-bg {
 	position: absolute;
 	inset: 0;
-	border-radius: 6px;
-	box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
-	background: var(--Leaf);
-}
-
-.node[data-category="Composite"] .node-bg {
-	background: var(--Composite);
-}
-
-.node[data-category="Decorator"] .node-bg {
-	background: var(--Decorator);
-}
-
-.node[data-category="Leaf"] .node-bg {
-	background: var(--Leaf);
-}
-
-.node[data-category="Root"] .node-bg {
-	background: var(--Root);
-}
-
-.node[data-category="RootInactive"] .node-bg {
-	background: var(--RootInactive);
+	border: 1px solid var(--widget-border);
+	border-top: 3px solid var(--category);
+	border-radius: 4px;
+	background: var(--widget-bg);
+	box-shadow: var(--widget-shadow);
 }
 
 .node[data-category="Comment"] .node-bg {
-	background: var(--Comment);
-	border: 1px solid rgba(255, 255, 255, 0.25);
-	backdrop-filter: blur(2px);
+	border-top-width: 1px;
+	border-style: dashed;
+	border-color: var(--category);
+	background: color-mix(in srgb, var(--widget-bg) 55%, transparent);
+	box-shadow: none;
 }
 
-.node-bg::after {
-	/* Light shine at the top of the node, as on the gradient image of the Studio plugin */
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: 6px;
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.12));
-	pointer-events: none;
+.codicon[class*="codicon-"] {
+	display: block;
 }
 
 .dragger {
 	position: absolute;
 	left: 0;
-	top: -36px;
-	width: 36px;
-	height: 36px;
-	padding: 8px;
+	top: -26px;
+	width: 22px;
+	height: 22px;
+	padding: 3px;
+	color: var(--vscode-icon-foreground);
 	cursor: move;
-	opacity: 0.75;
+	opacity: 0.6;
 }
 
 .dragger:hover {
 	opacity: 1;
-}
-
-.dragger svg,
-.header-icon svg,
-.option svg,
-.quick-icon svg,
-.help-logo svg,
-#trash svg {
-	width: 100%;
-	height: 100%;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
 }
 
 .header {
@@ -251,17 +286,18 @@ textarea {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 0 10px 0 8px;
+	padding: 3px 10px 0 8px;
 	cursor: move;
 }
 
 .header-icon {
 	flex: none;
-	width: 28px;
-	height: 28px;
-	padding: 4px;
+	width: 26px;
+	height: 26px;
+	padding: 5px;
 	border-radius: 4px;
-	background: rgba(0, 0, 0, 0.18);
+	background: color-mix(in srgb, var(--category) 18%, transparent);
+	color: var(--category);
 }
 
 .titles {
@@ -275,24 +311,25 @@ textarea {
 .title {
 	width: 100%;
 	min-width: 0;
-	padding: 0;
-	border: none;
+	padding: 0 2px;
+	margin-left: -2px;
+	border: 1px solid transparent;
+	border-radius: 2px;
 	outline: none;
 	background: transparent;
-	font-size: 15px;
-	font-weight: 700;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+	font-weight: 600;
 	cursor: text;
 }
 
 .title:focus {
-	background: rgba(0, 0, 0, 0.25);
-	border-radius: 3px;
+	border-color: var(--focus);
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
 }
 
 .type {
 	font-size: 11px;
-	color: rgba(255, 255, 255, 0.85);
+	color: var(--muted);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -320,8 +357,7 @@ textarea {
 	flex: none;
 	min-width: 40px;
 	font-size: 12px;
-	font-weight: 600;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+	color: var(--muted);
 	white-space: nowrap;
 }
 
@@ -330,49 +366,68 @@ textarea {
 	min-width: 0;
 	height: 22px;
 	padding: 0 6px;
-	border: none;
-	border-radius: 3px;
+	border: 1px solid var(--vscode-input-border, transparent);
+	border-radius: 2px;
 	outline: none;
-	background: rgba(0, 0, 0, 0.35);
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
 	text-align: center;
-	font-weight: 600;
 }
 
 .param-value:focus {
-	background: rgba(0, 0, 0, 0.55);
-	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+	border-color: var(--focus);
 }
 
 .param-value::placeholder {
-	color: rgba(255, 255, 255, 0.45);
-	font-weight: 400;
+	color: var(--vscode-input-placeholderForeground);
+}
+
+.param-bool {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	margin-left: auto;
+	border-color: var(--vscode-checkbox-border, transparent);
+	border-radius: 3px;
+	background: var(--vscode-checkbox-background);
+	color: var(--vscode-checkbox-foreground);
+}
+
+.param-bool:focus-visible {
+	outline: 1px solid var(--focus);
+	outline-offset: 0;
 }
 
 .port {
 	position: absolute;
 	left: 50%;
-	width: 20px;
-	height: 20px;
-	margin-left: -10px;
+	width: 16px;
+	height: 16px;
+	margin-left: -8px;
 	border-radius: 50%;
-	background: var(--port);
-	border: 3px solid #1d1d1d;
+	background: var(--vscode-button-background);
+	border: 3px solid var(--bg);
+	box-shadow: 0 0 0 1px var(--widget-border);
 	z-index: 2;
-	transition: transform 0.08s, background 0.08s;
+	transition: transform 0.08s;
 }
 
 .input-port {
-	top: -10px;
+	top: -8px;
 }
 
 .output-port {
-	bottom: -10px;
+	bottom: -8px;
 	cursor: crosshair;
 }
 
 .port:hover {
-	transform: scale(1.1);
-	background: #ffffff;
+	transform: scale(1.25);
+	background: var(--vscode-button-hoverBackground);
 }
 
 .options {
@@ -380,36 +435,43 @@ textarea {
 	left: 5%;
 	top: calc(100% + 12px);
 	display: flex;
-	gap: 4px;
+	gap: 2px;
 	height: 24px;
+	padding: 1px;
+	border: 1px solid var(--widget-border);
+	border-radius: 4px;
+	background: var(--widget-bg);
+	box-shadow: var(--widget-shadow);
 }
 
 .option {
-	width: 24px;
-	height: 24px;
-	padding: 4px;
+	width: 22px;
+	height: 20px;
+	padding: 2px 3px;
 	border: none;
 	border-radius: 3px;
-	background: #434343;
-	color: #e8e8e8;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-	transition: transform 0.08s;
+	background: transparent;
+	color: var(--vscode-icon-foreground);
 }
 
 .option:hover {
-	transform: scale(1.1);
-	background: #5a5a5a;
+	background: var(--hover);
 }
 
 .size-dragger {
 	position: absolute;
-	right: 0;
-	bottom: 0;
-	width: 12px;
-	height: 12px;
+	right: 1px;
+	bottom: 1px;
+	width: 10px;
+	height: 10px;
 	cursor: nwse-resize;
-	background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.45) 50%);
-	border-bottom-right-radius: 6px;
+	background: linear-gradient(135deg, transparent 50%, var(--muted) 50%);
+	border-bottom-right-radius: 3px;
+	opacity: 0.5;
+}
+
+.size-dragger:hover {
+	opacity: 1;
 }
 
 /* ---------------------------------------------------------------- Comments */
@@ -420,8 +482,8 @@ textarea {
 	line-height: 26px;
 	padding: 0 10px;
 	font-size: 12px;
-	font-weight: 700;
-	color: rgba(255, 255, 255, 0.8);
+	font-weight: 600;
+	color: var(--muted);
 	cursor: move;
 }
 
@@ -446,16 +508,17 @@ textarea {
 	width: 100%;
 	height: 100%;
 	resize: none;
-	border: none;
+	border: 1px solid var(--focus);
 	outline: none;
-	border-radius: 3px;
-	background: rgba(0, 0, 0, 0.35);
+	border-radius: 2px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
 	font-size: 14px;
 	user-select: text;
 }
 
 .comment-options {
-	top: -30px;
+	top: -32px;
 	left: auto;
 	right: 0;
 }
@@ -473,26 +536,30 @@ textarea {
 }
 
 .tool {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	height: 24px;
-	min-width: 64px;
-	padding: 0 12px;
-	border: none;
-	border-radius: 3px;
-	background: #434343;
-	text-align: left;
+	padding: 0 8px 0 6px;
+	border: 1px solid var(--vscode-button-border, transparent);
+	border-radius: 2px;
+	background: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
 }
 
 .tool:hover {
-	background: #717171;
+	background: var(--vscode-button-secondaryHoverBackground);
 }
 
 #tool-add.open {
-	background: linear-gradient(90deg, #3b8820, #53b92a);
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
 }
 
 #zoom-text {
-	margin-left: 6px;
+	margin-left: 4px;
 	color: var(--muted);
+	font-variant-numeric: tabular-nums;
 }
 
 /* ---------------------------------------------------------------- Trash */
@@ -501,22 +568,31 @@ textarea {
 	position: absolute;
 	left: 50%;
 	bottom: 24px;
-	width: 72px;
-	height: 72px;
-	margin-left: -36px;
-	padding: 18px;
+	width: 64px;
+	height: 64px;
+	margin-left: -32px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
 	border-radius: 50%;
-	background: rgba(160, 40, 40, 0.5);
-	color: #ffffff;
+	background: var(--vscode-inputValidation-errorBackground, var(--widget-bg));
+	color: var(--vscode-errorForeground);
+	box-shadow: var(--widget-shadow);
 	z-index: 20;
 	transform: scale(0.85);
 	transition: transform 0.12s, background 0.12s;
 	pointer-events: none;
 }
 
+#trash .codicon {
+	font-size: 28px;
+}
+
 #trash.hover {
 	transform: scale(1);
-	background: rgba(220, 50, 50, 0.9);
+	background: var(--vscode-errorForeground);
+	color: var(--bg);
 }
 
 /* ---------------------------------------------------------------- Popups */
@@ -524,28 +600,30 @@ textarea {
 .popup {
 	position: absolute;
 	z-index: 30;
-	background: var(--panel);
-	border-radius: 4px;
-	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+	border: 1px solid var(--widget-border);
+	border-radius: 6px;
+	background: var(--widget-bg);
+	color: var(--widget-fg);
+	box-shadow: var(--widget-shadow);
 }
 
 .close {
-	width: 26px;
+	flex: none;
+	width: 22px;
 	height: 22px;
+	padding: 3px;
 	border: none;
-	border-radius: 3px;
-	background: #2a2a2a;
-	color: var(--close);
-	font-weight: 700;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--vscode-icon-foreground);
 }
 
 .close:hover {
-	color: #ffffff;
-	transform: scale(1.05);
+	background: var(--hover);
 }
 
 #quick-add {
-	width: 190px;
+	width: 200px;
 }
 
 .popup-header {
@@ -553,66 +631,47 @@ textarea {
 	align-items: center;
 	justify-content: space-between;
 	padding: 4px 4px 4px 10px;
-	background: var(--panel-dark);
-	border-radius: 4px 4px 0 0;
 	font-weight: 600;
 }
 
 .popup-body {
-	padding: 6px;
+	padding: 0 4px 4px;
 	display: flex;
 	flex-direction: column;
-	gap: 3px;
 }
 
 .quick-item {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	height: 24px;
+	gap: 6px;
+	height: 22px;
 	padding: 0 6px;
 	border: none;
-	border-left: 4px solid #1ea3c8;
-	border-radius: 2px;
-	background: rgba(30, 163, 200, 0.28);
+	border-radius: 3px;
+	background: transparent;
 	text-align: left;
 }
 
-.quick-item[data-category="Composite"] {
-	border-left-color: #a453c7;
-	background: rgba(164, 83, 199, 0.28);
-}
-
-.quick-item[data-category="Decorator"] {
-	border-left-color: #53b92a;
-	background: rgba(83, 185, 42, 0.28);
-}
-
-.quick-item[data-category="Root"] {
-	border-left-color: #c60000;
-	background: rgba(198, 0, 0, 0.32);
-}
-
-.quick-item[data-category="Comment"] {
-	border-left-color: #cfcfcf;
-	background: rgba(200, 200, 200, 0.16);
-}
-
 .quick-item:hover {
-	filter: brightness(1.35);
+	background: var(--vscode-list-hoverBackground);
+	color: var(--vscode-list-hoverForeground, inherit);
+}
+
+.quick-item:focus-visible {
+	background: var(--vscode-list-focusBackground, var(--vscode-list-hoverBackground));
+	outline-color: var(--vscode-list-focusOutline, var(--focus));
 }
 
 .quick-icon {
-	width: 16px;
-	height: 16px;
+	color: var(--category);
 }
 
 #help {
 	left: 50%;
 	top: 40px;
 	bottom: 40px;
-	width: 360px;
-	margin-left: -180px;
+	width: 380px;
+	margin-left: -190px;
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
@@ -623,16 +682,23 @@ textarea {
 	align-items: flex-start;
 	gap: 10px;
 	padding: 12px;
-	background: linear-gradient(90deg, #2f6fd6, #3ccf6a);
+	border-bottom: 1px solid var(--vscode-widget-border, var(--widget-border));
 }
 
 .help-logo {
 	flex: none;
-	width: 44px;
-	height: 44px;
-	padding: 8px;
+	width: 36px;
+	height: 36px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	border-radius: 6px;
-	background: rgba(0, 0, 0, 0.2);
+	background: color-mix(in srgb, var(--vscode-textLink-foreground) 18%, transparent);
+	color: var(--vscode-textLink-foreground);
+}
+
+.help-logo .codicon {
+	font-size: 20px;
 }
 
 .help-titles {
@@ -640,24 +706,27 @@ textarea {
 }
 
 .help-title {
-	font-size: 18px;
-	font-weight: 700;
+	font-size: 15px;
+	font-weight: 600;
 }
 
 .help-version {
 	font-size: 12px;
-	opacity: 0.85;
+	color: var(--muted);
 }
 
 .help-credits {
 	margin-top: 4px;
 	font-size: 11px;
-	opacity: 0.85;
+	color: var(--muted);
 }
 
 .help-section-title {
 	padding: 10px 12px 4px;
+	font-size: 11px;
 	font-weight: 700;
+	text-transform: uppercase;
+	color: var(--muted);
 }
 
 #help-binds {
@@ -671,18 +740,23 @@ textarea {
 	height: 26px;
 }
 
+/* Looks like the keybinding labels of VS Code */
 .bind-key {
-	min-width: 90px;
-	padding: 2px 8px;
+	min-width: 22px;
+	padding: 1px 5px;
+	border: 1px solid var(--vscode-keybindingLabel-border, transparent);
+	border-bottom-color: var(--vscode-keybindingLabel-bottomBorder, transparent);
 	border-radius: 3px;
-	background: var(--panel-dark);
+	background: var(--vscode-keybindingLabel-background);
+	color: var(--vscode-keybindingLabel-foreground);
+	box-shadow: inset 0 -1px 0 var(--vscode-widget-shadow, transparent);
+	font-size: 11px;
 	text-align: center;
-	font-weight: 700;
 }
 
 .bind-note {
 	margin-top: 6px;
-	font-size: 11px;
+	font-size: 12px;
 	color: var(--muted);
 	user-select: text;
 }
@@ -690,70 +764,43 @@ textarea {
 #help-blocks {
 	flex: 1;
 	overflow-y: auto;
-	padding: 0 12px 12px;
+	padding: 4px 12px 12px;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
+	border-top: 1px solid var(--vscode-widget-border, var(--widget-border));
 }
 
 .help-block {
-	padding: 6px 8px;
-	border-radius: 3px;
-	background: #1e8fb0;
-}
-
-.help-block[data-category="Composite"] {
-	background: #8e45ad;
-}
-
-.help-block[data-category="Decorator"] {
-	background: #3f9221;
-}
-
-.help-block[data-category="Root"] {
-	background: #a60000;
-}
-
-.help-block[data-category="Comment"] {
-	background: #5a5a5a;
+	padding: 4px 8px;
+	border-left: 3px solid var(--category);
+	border-radius: 2px;
+	background: var(--vscode-textBlockQuote-background, transparent);
 }
 
 .help-block-title {
-	font-weight: 700;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+	font-weight: 600;
 }
 
 .help-block-text {
-	font-size: 11px;
+	font-size: 12px;
+	color: var(--muted);
 	user-select: text;
 }
 
 #confirm {
-	width: 240px;
+	width: 280px;
 	padding: 12px;
-	background: linear-gradient(90deg, #9b2b2b, #c23c3c);
 }
 
 #confirm-text {
-	margin-bottom: 10px;
+	margin-bottom: 12px;
 }
 
 .confirm-buttons {
 	display: flex;
-	gap: 6px;
-}
-
-.confirm-buttons button {
-	width: 32px;
-	height: 26px;
-	border: none;
-	border-radius: 3px;
-	background: #2a2a2a;
-	font-weight: 700;
-}
-
-.confirm-buttons button:hover {
-	transform: scale(1.05);
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 #error {
@@ -763,9 +810,11 @@ textarea {
 	transform: translate(-50%, -50%);
 	max-width: 480px;
 	padding: 16px;
-	border-radius: 4px;
-	background: var(--panel);
-	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+	border: 1px solid var(--widget-border);
+	border-radius: 6px;
+	background: var(--widget-bg);
+	color: var(--widget-fg);
+	box-shadow: var(--widget-shadow);
 	z-index: 40;
 	text-align: center;
 }
@@ -775,21 +824,27 @@ textarea {
 	user-select: text;
 }
 
-#error-open-text {
-	padding: 4px 12px;
-	border: none;
-	border-radius: 3px;
-	background: #434343;
-}
-
+/* Looks like a VS Code error notification */
 #toast {
 	position: absolute;
 	left: 50%;
 	top: 12px;
 	transform: translateX(-50%);
-	padding: 6px 12px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: calc(100% - 24px);
+	padding: 8px 12px;
+	border: 1px solid var(--vscode-notifications-border, var(--widget-border));
 	border-radius: 4px;
-	background: rgba(160, 40, 40, 0.95);
+	background: var(--vscode-notifications-background, var(--widget-bg));
+	color: var(--vscode-notifications-foreground, var(--widget-fg));
+	box-shadow: var(--widget-shadow);
 	z-index: 50;
 	pointer-events: none;
+}
+
+#toast .codicon {
+	flex: none;
+	color: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground));
 }

@@ -171,7 +171,8 @@ class TreeEditorProvider {
 
 	async resolveCustomTextEditor(document, panel) {
 		const mediaRoot = vscode.Uri.joinPath(this.context.extensionUri, "media");
-		panel.webview.options = { enableScripts: true, localResourceRoots: [mediaRoot] };
+		const codiconsRoot = vscode.Uri.joinPath(this.context.extensionUri, "node_modules", "@vscode", "codicons", "dist");
+		panel.webview.options = { enableScripts: true, localResourceRoots: [mediaRoot, codiconsRoot] };
 		panel.webview.html = this.getHtml(panel.webview, mediaRoot);
 
 		const session = {
@@ -250,12 +251,14 @@ class TreeEditorProvider {
 		const script = webview.asWebviewUri(vscode.Uri.joinPath(mediaRoot, "editor.js"));
 		const nodeInfo = webview.asWebviewUri(vscode.Uri.joinPath(mediaRoot, "nodeInfo.js"));
 		const style = webview.asWebviewUri(vscode.Uri.joinPath(mediaRoot, "editor.css"));
+		const codicons = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "node_modules", "@vscode", "codicons", "dist", "codicon.css"));
 		return `<!DOCTYPE html>
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link href="${codicons}" rel="stylesheet">
 	<link href="${style}" rel="stylesheet">
 	<title>Behavior Tree Editor</title>
 </head>
@@ -267,26 +270,25 @@ class TreeEditorProvider {
 			<div id="weights"></div>
 		</div>
 	</div>
-	<div id="vignette"></div>
 	<div id="toolbar">
-		<button id="tool-add" class="tool">Add</button>
-		<button id="tool-help" class="tool">Help</button>
+		<button id="tool-add" class="tool" title="Add Node (Space)"><span class="codicon codicon-add"></span>Add</button>
+		<button id="tool-help" class="tool" title="Help (H)"><span class="codicon codicon-question"></span>Help</button>
 		<span id="zoom-text">1x</span>
 	</div>
-	<div id="trash" hidden><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></div>
+	<div id="trash" hidden><span class="codicon codicon-trash"></span></div>
 	<div id="quick-add" class="popup" hidden>
-		<div class="popup-header"><span>Add Node</span><button class="close" data-close="quick-add">✕</button></div>
+		<div class="popup-header"><span>Add Node</span><button class="close" data-close="quick-add" title="Close"><span class="codicon codicon-close"></span></button></div>
 		<div class="popup-body" id="quick-add-list"></div>
 	</div>
 	<div id="help" class="popup" hidden>
 		<div class="help-header">
-			<div class="help-logo"><svg viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 .01M12 12v4M12 16l-6 4M12 16l6 4M12 6V3"/></svg></div>
+			<div class="help-logo"><span class="codicon codicon-type-hierarchy"></span></div>
 			<div class="help-titles">
 				<div class="help-title">Behavior Trees</div>
 				<div class="help-version">BeeTrees for Visual Studio Code</div>
 				<div class="help-credits">Originally built by tyridge77. Forked to heck by defaultio. BeeTrees by devSparkle.</div>
 			</div>
-			<button class="close" data-close="help">✕</button>
+			<button class="close" data-close="help" title="Close"><span class="codicon codicon-close"></span></button>
 		</div>
 		<div class="help-section-title">Keybinds</div>
 		<div id="help-binds"></div>
@@ -295,15 +297,15 @@ class TreeEditorProvider {
 	<div id="confirm" class="popup" hidden>
 		<div id="confirm-text"></div>
 		<div class="confirm-buttons">
-			<button id="confirm-yes" title="Delete">✓</button>
-			<button id="confirm-no" title="Cancel">✕</button>
+			<button id="confirm-yes" class="button">Delete</button>
+			<button id="confirm-no" class="button secondary">Cancel</button>
 		</div>
 	</div>
 	<div id="error" hidden>
 		<div id="error-text"></div>
-		<button id="error-open-text">Open as text</button>
+		<button id="error-open-text" class="button">Open as Text</button>
 	</div>
-	<div id="toast" hidden></div>
+	<div id="toast" hidden><span class="codicon codicon-error"></span><span id="toast-text"></span></div>
 	<datalist id="tree-names"></datalist>
 	<script nonce="${nonce}" src="${nodeInfo}"></script>
 	<script nonce="${nonce}" src="${script}"></script>
