@@ -89,6 +89,7 @@ textarea {
 h2,
 h3,
 h4,
+h5,
 dl,
 dd {
 	margin: 0;
@@ -768,6 +769,26 @@ dd {
 	flex-direction: column;
 }
 
+.quick-group {
+	display: flex;
+	flex-direction: column;
+}
+
+/* A line between the groups */
+.quick-group + .quick-group {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--vscode-menu-separatorBackground, var(--widget-border));
+}
+
+.quick-group-title {
+	padding: 6px 6px 2px;
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	color: var(--category);
+}
+
 .quick-item {
 	display: flex;
 	align-items: center;
@@ -857,6 +878,14 @@ dd {
 	color: var(--muted);
 }
 
+/* A line above the Nodes heading, as wide as the lines between the groups */
+#help-binds + .help-section-title {
+	margin: 6px 12px 0;
+	padding-inline: 0;
+	padding-top: 14px;
+	border-top: 1px solid var(--vscode-widget-border, var(--widget-border));
+}
+
 #help-content {
 	flex: 1;
 	overflow-y: auto;
@@ -903,7 +932,31 @@ dd {
 	padding: 0 12px 12px;
 	display: flex;
 	flex-direction: column;
+	gap: 14px;
+}
+
+.help-group {
+	display: flex;
+	flex-direction: column;
 	gap: 6px;
+}
+
+/* A line between the groups */
+.help-group + .help-group {
+	padding-top: 14px;
+	border-top: 1px solid var(--vscode-widget-border, var(--widget-border));
+}
+
+.help-group-title {
+	font-size: inherit;
+	font-weight: 700;
+	color: var(--category);
+}
+
+.help-group-text {
+	font-size: 12px;
+	color: var(--muted);
+	user-select: text;
 }
 
 .help-block {

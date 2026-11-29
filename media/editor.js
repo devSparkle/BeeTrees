@@ -1295,6 +1295,9 @@
 		for (const item of els.quickAddList.querySelectorAll(".quick-item")) {
 			item.hidden = connectDrop !== null && (item.dataset.category === "Root" || item.dataset.category === "Comment");
 		}
+		for (const group of els.quickAddList.querySelectorAll(".quick-group")) {
+			group.hidden = !group.querySelector(".quick-item:not([hidden])");
+		}
 		openPopup(els.quickAdd);
 		els.toolAdd.classList.add("open");
 		els.toolAdd.setAttribute("aria-expanded", "true");
@@ -1337,60 +1340,79 @@
 
 	function buildQuickAdd() {
 		els.quickAddList.textContent = "";
-		for (const nodeInfo of INFO.List) {
-			const item = el("button", "quick-item");
-			item.dataset.category = nodeInfo.Type;
-			const itemIcon = el("span", "quick-icon");
-			itemIcon.appendChild(icon(nodeInfo.Icon));
-			item.appendChild(itemIcon);
-			item.appendChild(el("span", "quick-title", nodeInfo.Name));
-			// The description from Help shows in the tooltip, and screen readers read it
-			item.dataset.tooltip = nodeInfo.Description;
-			item.dataset.tooltipSide = "right";
-			item.setAttribute("aria-description", nodeInfo.Description);
-			item.addEventListener("click", (event) => {
-				if (!tree) {
-					return;
-				}
-				const opener = openers.get(els.quickAdd);
-				const fromNode = opener && opener.classList.contains("node") ? getNode(opener.dataset.id) : null;
-				const drop = connectDrop;
-				closePopups();
-				// A click from the keyboard has no mouse position (detail is 0)
-				const fromKeyboard = event.detail === 0;
-				let at;
-				if (drop) {
-					// The top center of the new node goes to the drop point
-					at = { x: drop.at.x - 130, y: drop.at.y };
-				} else if (fromKeyboard && fromNode) {
-					const p = nodePosition(fromNode);
-					at = { x: p.x, y: p.y + fromNode.size[1] + 80 };
-				} else if (fromKeyboard) {
-					const view = viewSize();
-					at = screenToWorld(view.x / 2, view.y / 2);
-				} else {
-					at = screenToWorld(mouse.x, mouse.y);
-				}
-				const created = createNode(nodeInfo.Name, null, at);
-				let text = "Added " + created.name;
-				if (drop && tree.nodes.includes(drop.from) && connect(drop.from, created)) {
-					text += " as a child of " + drop.from.name;
-				}
-				// From a focused node, the new node becomes its child, if the node has a free output
-				if (fromKeyboard && fromNode) {
-					const max = info(fromNode).MaxOutputs;
-					if ((max === undefined || fromNode.outputs.length < max) && connect(fromNode, created)) {
-						text += " as a child of " + fromNode.name;
-					}
-				}
-				if (fromKeyboard) {
-					pendingFocus = { id: created.id };
-				}
-				commit();
-				announce(text, true);
-			});
-			els.quickAddList.appendChild(item);
+		for (const group of INFO.Groups) {
+			const groupBox = el("div", "quick-group");
+			groupBox.setAttribute("role", "group");
+			if (group.Name) {
+				const header = el("div", "quick-group-title", group.Name);
+				header.id = "quick-group-" + group.Name;
+				header.dataset.category = group.Name;
+				groupBox.setAttribute("aria-labelledby", header.id);
+				groupBox.appendChild(header);
+			} else {
+				groupBox.classList.add("untitled");
+				groupBox.setAttribute("aria-label", "Other");
+			}
+			for (const nodeInfo of group.Nodes) {
+				groupBox.appendChild(buildQuickItem(nodeInfo));
+			}
+			els.quickAddList.appendChild(groupBox);
 		}
+	}
+
+	function buildQuickItem(nodeInfo) {
+		const item = el("button", "quick-item");
+		item.dataset.category = nodeInfo.Type;
+		const itemIcon = el("span", "quick-icon");
+		itemIcon.appendChild(icon(nodeInfo.Icon));
+		item.appendChild(itemIcon);
+		item.appendChild(el("span", "quick-title", nodeInfo.Name));
+		// The description from Help shows in the tooltip, and screen readers read it
+		item.dataset.tooltip = nodeInfo.Description;
+		item.dataset.tooltipSide = "right";
+		item.setAttribute("aria-description", nodeInfo.Description);
+		item.addEventListener("click", (event) => {
+			if (!tree) {
+				return;
+			}
+			const opener = openers.get(els.quickAdd);
+			const fromNode = opener && opener.classList.contains("node") ? getNode(opener.dataset.id) : null;
+			const drop = connectDrop;
+			closePopups();
+			// A click from the keyboard has no mouse position (detail is 0)
+			const fromKeyboard = event.detail === 0;
+			let at;
+			if (drop) {
+				// The top center of the new node goes to the drop point
+				at = { x: drop.at.x - 130, y: drop.at.y };
+			} else if (fromKeyboard && fromNode) {
+				const p = nodePosition(fromNode);
+				at = { x: p.x, y: p.y + fromNode.size[1] + 80 };
+			} else if (fromKeyboard) {
+				const view = viewSize();
+				at = screenToWorld(view.x / 2, view.y / 2);
+			} else {
+				at = screenToWorld(mouse.x, mouse.y);
+			}
+			const created = createNode(nodeInfo.Name, null, at);
+			let text = "Added " + created.name;
+			if (drop && tree.nodes.includes(drop.from) && connect(drop.from, created)) {
+				text += " as a child of " + drop.from.name;
+			}
+			// From a focused node, the new node becomes its child, if the node has a free output
+			if (fromKeyboard && fromNode) {
+				const max = info(fromNode).MaxOutputs;
+				if ((max === undefined || fromNode.outputs.length < max) && connect(fromNode, created)) {
+					text += " as a child of " + fromNode.name;
+				}
+			}
+			if (fromKeyboard) {
+				pendingFocus = { id: created.id };
+			}
+			commit();
+			announce(text, true);
+		});
+		return item;
 	}
 
 	// Arrow keys move between the items of a popup list, as in a VS Code list
@@ -1464,17 +1486,30 @@
 		els.helpBinds.appendChild(note);
 
 		els.helpBlocks.textContent = "";
-		for (const nodeInfo of INFO.List) {
-			const block = el("div", "help-block");
-			block.dataset.category = nodeInfo.Type;
-			const blockTitle = el("h4", "help-block-title");
-			const blockIcon = el("span", "help-block-icon");
-			blockIcon.appendChild(icon(nodeInfo.Icon));
-			blockTitle.appendChild(blockIcon);
-			blockTitle.appendChild(document.createTextNode(nodeInfo.Name));
-			block.appendChild(blockTitle);
-			block.appendChild(el("div", "help-block-text", nodeInfo.Description));
-			els.helpBlocks.appendChild(block);
+		for (const group of INFO.Groups) {
+			const groupBox = el("section", "help-group");
+			if (group.Name) {
+				const header = el("div", "help-group-header");
+				header.dataset.category = group.Name;
+				header.appendChild(el("h4", "help-group-title", group.Name));
+				header.appendChild(el("div", "help-group-text", group.Description));
+				groupBox.appendChild(header);
+			} else {
+				groupBox.classList.add("untitled");
+			}
+			for (const nodeInfo of group.Nodes) {
+				const block = el("div", "help-block");
+				block.dataset.category = nodeInfo.Type;
+				const blockTitle = el("h5", "help-block-title");
+				const blockIcon = el("span", "help-block-icon");
+				blockIcon.appendChild(icon(nodeInfo.Icon));
+				blockTitle.appendChild(blockIcon);
+				blockTitle.appendChild(document.createTextNode(nodeInfo.Name));
+				block.appendChild(blockTitle);
+				block.appendChild(el("div", "help-block-text", nodeInfo.Description));
+				groupBox.appendChild(block);
+			}
+			els.helpBlocks.appendChild(groupBox);
 		}
 	}
 

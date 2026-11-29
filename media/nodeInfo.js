@@ -167,5 +167,16 @@
 		}
 	}
 
-	window.BTREE_NODE_INFO = { List: list, Dictionary: dictionary };
+	// The groups of Add Node and Help. A group without a Name has no heading.
+	const groups = [
+		{ Name: "Composite", Description: "Runs its child nodes in an order, and gets its result from their results.", Types: ["Composite"] },
+		{ Name: "Decorator", Description: "Changes how its one child node runs, or changes the result of that child.", Types: ["Decorator"] },
+		{ Name: "Leaf", Description: "Does the work of the tree. A leaf has no child nodes.", Types: ["Leaf"] },
+		{ Name: null, Types: ["Root", "Comment"] }
+	];
+	for (const group of groups) {
+		group.Nodes = list.filter((info) => group.Types.includes(info.Type));
+	}
+
+	window.BTREE_NODE_INFO = { List: list, Dictionary: dictionary, Groups: groups };
 })();
