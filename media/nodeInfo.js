@@ -120,7 +120,14 @@
 					Key: { Sort: 2, Default: "", Placeholder: "Enter key", Input: textInput },
 					Value: { Sort: 3, Default: "set", Placeholder: "set/unset/true/false/string", Input: textInput }
 				},
-				Description: "Performs a query on an index of a blackboard. This will use the entity's blackboard by default, but you can specify a shared blackboard to use. Checks the value of blackboard[key]; if the Value parameter is \"true\", returns success if the value is true. If the Value parameter is \"false\", returns success if the value is false. If the Value parameter is \"set\", returns success if the value is not nil. If the Value parameter is \"unset\", returns success if the value is nil. If the Value parameter is another string, returns success if the value matches the string. Otherwise returns false."
+				Description: "Performs a query on an index of a blackboard. This will use the entity's blackboard by default, but you can specify a shared blackboard to use.\n\n" +
+					"Checks the value of blackboard[key]. It returns success if the Value parameter is:\n" +
+					"• \"true\" and the value is true.\n" +
+					"• \"false\" and the value is false.\n" +
+					"• \"set\" and the value is not nil.\n" +
+					"• \"unset\" and the value is nil.\n" +
+					"• Another string, and the value matches the string.\n\n" +
+					"Otherwise returns false."
 			},
 			{
 				Name: "Tree",
