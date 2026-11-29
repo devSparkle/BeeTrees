@@ -271,41 +271,45 @@ class TreeEditorProvider {
 		</div>
 	</div>
 	<div id="toolbar">
-		<button id="tool-add" class="tool" title="Add Node (Space)"><span class="codicon codicon-add"></span>Add</button>
-		<button id="tool-help" class="tool" title="Help (H)"><span class="codicon codicon-question"></span>Help</button>
-		<span id="zoom-text">1x</span>
+		<button id="tool-add" class="tool" title="Add Node (Space)" aria-haspopup="dialog" aria-expanded="false" aria-controls="quick-add"><span class="codicon codicon-add" aria-hidden="true"></span>Add</button>
+		<button id="tool-help" class="tool" title="Help (H)" aria-haspopup="dialog" aria-expanded="false" aria-controls="help"><span class="codicon codicon-question" aria-hidden="true"></span>Help</button>
+		<span id="zoom-text" title="Zoom">1x</span>
 	</div>
-	<div id="trash" hidden><span class="codicon codicon-trash"></span></div>
-	<div id="quick-add" class="popup" hidden>
-		<div class="popup-header"><span>Add Node</span><button class="close" data-close="quick-add" title="Close"><span class="codicon codicon-close"></span></button></div>
+	<div id="trash" hidden aria-hidden="true"><span class="codicon codicon-trash"></span></div>
+	<div id="quick-add" class="popup" role="dialog" aria-labelledby="quick-add-title" hidden>
+		<div class="popup-header"><span id="quick-add-title">Add Node</span><button class="close" data-close="quick-add" title="Close" aria-label="Close"><span class="codicon codicon-close" aria-hidden="true"></span></button></div>
 		<div class="popup-body" id="quick-add-list"></div>
 	</div>
-	<div id="help" class="popup" hidden>
+	<div id="help" class="popup" role="dialog" aria-labelledby="help-title" hidden>
 		<div class="help-header">
-			<div class="help-logo"><span class="codicon codicon-type-hierarchy"></span></div>
+			<div class="help-logo" aria-hidden="true"><span class="codicon codicon-type-hierarchy"></span></div>
 			<div class="help-titles">
-				<div class="help-title">Behavior Trees</div>
+				<h2 id="help-title" class="help-title">Behavior Trees</h2>
 				<div class="help-version">BeeTrees for Visual Studio Code</div>
 				<div class="help-credits">Originally built by tyridge77. Forked to heck by defaultio. BeeTrees by devSparkle.</div>
 			</div>
-			<button class="close" data-close="help" title="Close"><span class="codicon codicon-close"></span></button>
+			<button class="close" data-close="help" title="Close" aria-label="Close Help"><span class="codicon codicon-close" aria-hidden="true"></span></button>
 		</div>
-		<div class="help-section-title">Keybinds</div>
-		<div id="help-binds"></div>
-		<div id="help-blocks"></div>
+		<div id="help-content">
+			<h3 class="help-section-title">Keybinds</h3>
+			<div id="help-binds"></div>
+			<h3 class="help-section-title">Nodes</h3>
+			<div id="help-blocks"></div>
+		</div>
 	</div>
-	<div id="confirm" class="popup" hidden>
+	<div id="confirm" class="popup" role="alertdialog" aria-modal="true" aria-label="Delete" aria-describedby="confirm-text" hidden>
 		<div id="confirm-text"></div>
 		<div class="confirm-buttons">
 			<button id="confirm-yes" class="button">Delete</button>
 			<button id="confirm-no" class="button secondary">Cancel</button>
 		</div>
 	</div>
-	<div id="error" hidden>
+	<div id="error" role="group" aria-labelledby="error-text" hidden>
 		<div id="error-text"></div>
 		<button id="error-open-text" class="button">Open as Text</button>
 	</div>
-	<div id="toast" hidden><span class="codicon codicon-error"></span><span id="toast-text"></span></div>
+	<div id="toast" aria-hidden="true" hidden><span class="codicon codicon-error"></span><span id="toast-text"></span></div>
+	<div id="announcer" class="sr-only" role="alert"></div>
 	<datalist id="tree-names"></datalist>
 	<script nonce="${nonce}" src="${nodeInfo}"></script>
 	<script nonce="${nonce}" src="${script}"></script>

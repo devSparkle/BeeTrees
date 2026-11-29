@@ -47,6 +47,8 @@
 		errorOpenText: document.getElementById("error-open-text"),
 		toast: document.getElementById("toast"),
 		toastText: document.getElementById("toast-text"),
+		announcer: document.getElementById("announcer"),
+		helpClose: document.querySelector("#help .close"),
 		treeNames: document.getElementById("tree-names")
 	};
 
@@ -99,7 +101,16 @@
 		return target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
 	}
 
+	// Tells screen readers a message. The live region is always in the page, so the message is announced.
+	function announce(text) {
+		els.announcer.textContent = "";
+		requestAnimationFrame(() => {
+			els.announcer.textContent = text;
+		});
+	}
+
 	function showToast(text) {
+		announce(text);
 		els.toastText.textContent = text;
 		els.toast.hidden = false;
 		clearTimeout(toastTimer);
@@ -509,6 +520,7 @@
 		const gui = el("div", "node");
 		gui.dataset.id = node.id;
 		gui.dataset.category = node.type === "Root" && !activeRoot ? "RootInactive" : nodeInfo.Type;
+		gui.setAttribute("role", "group");
 		gui.style.left = position.x + "px";
 		gui.style.top = position.y + "px";
 		gui.style.width = node.size[0] + "px";
@@ -516,6 +528,7 @@
 
 		const dragger = el("div", "dragger");
 		dragger.title = "Drag";
+		dragger.setAttribute("aria-hidden", "true");
 		dragger.appendChild(icon("move"));
 		gui.appendChild(dragger);
 
@@ -530,6 +543,7 @@
 		const title = el("input", "title");
 		title.value = activeRoot ? tree.name : node.name;
 		title.spellcheck = false;
+		title.setAttribute("aria-label", activeRoot ? "Tree name" : "Node name");
 		title.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
 				title.blur();
@@ -563,6 +577,7 @@
 			typeText += "(ROOT)";
 		}
 		titles.appendChild(el("div", "type", typeText));
+		gui.setAttribute("aria-label", title.value + ", " + typeText);
 		header.appendChild(titles);
 		gui.appendChild(header);
 
@@ -606,6 +621,7 @@
 		if (node.type === "Task") {
 			options.appendChild(optionButton("Linked Duplicate", "link", () => linkedDuplicateNode(node)));
 		}
+		options.appendChild(optionButton("Delete", "trash", () => showDeletePrompt(node)));
 		gui.appendChild(options);
 
 		const sizeDragger = el("div", "size-dragger");
@@ -629,6 +645,7 @@
 		const row = el("div", "param");
 		row.appendChild(el("span", "param-key", "Index"));
 		const input = el("input", "param-value");
+		input.setAttribute("aria-label", "Index");
 		const current = String(parent.outputs.indexOf(node.id) + 1);
 		input.value = current;
 		input.addEventListener("keydown", (event) => {
@@ -657,11 +674,13 @@
 			node.params[key] = { className: classNameFor(paramInfo.Default), value: paramInfo.Default };
 		}
 		const parameter = node.params[key];
+		const labelText = paramInfo.Display || key;
 
 		if (typeof parameter.value === "boolean") {
 			const button = el("button", "param-value param-bool", parameter.value ? paramInfo.TrueText : paramInfo.FalseText);
 			button.setAttribute("role", "checkbox");
 			button.setAttribute("aria-checked", String(parameter.value));
+			button.setAttribute("aria-label", labelText);
 			if (parameter.value && !paramInfo.TrueText) {
 				button.appendChild(icon("check"));
 			}
@@ -676,6 +695,7 @@
 		const input = el("input", "param-value");
 		input.spellcheck = false;
 		input.placeholder = paramInfo.Placeholder || "";
+		input.setAttribute("aria-label", labelText);
 		const display = () => {
 			const result = paramInfo.Input ? paramInfo.Input(parameter.value) : null;
 			return result && result[1] !== undefined ? result[1] : String(parameter.value);
@@ -713,6 +733,8 @@
 		const gui = el("div", "node comment");
 		gui.dataset.id = node.id;
 		gui.dataset.category = "Comment";
+		gui.setAttribute("role", "group");
+		gui.setAttribute("aria-label", node.name + ", Comment");
 		gui.style.left = position.x + "px";
 		gui.style.top = position.y + "px";
 		gui.style.width = node.size[0] + "px";
@@ -720,6 +742,7 @@
 
 		const dragger = el("div", "dragger");
 		dragger.title = "Drag";
+		dragger.setAttribute("aria-hidden", "true");
 		dragger.appendChild(icon("move"));
 		gui.appendChild(dragger);
 		gui.appendChild(el("div", "node-bg"));
@@ -739,6 +762,7 @@
 		box.value = text;
 		box.hidden = true;
 		box.spellcheck = false;
+		box.setAttribute("aria-label", "Comment text");
 		box.style.textAlign = centered ? "center" : "left";
 		box.addEventListener("blur", () => {
 			box.hidden = true;
@@ -775,6 +799,7 @@
 			node.params.CenterAligned = { className: "BoolValue", value: !centered };
 			commit();
 		}));
+		options.appendChild(optionButton("Delete", "trash", () => showDeletePrompt(node)));
 		gui.appendChild(options);
 
 		gui.appendChild(el("div", "size-dragger"));
@@ -910,6 +935,7 @@
 		box.dataset.child = child.id;
 		box.title = "Weight";
 		const input = el("input");
+		input.setAttribute("aria-label", "Weight of " + child.name);
 		const current = String(typeof child.weight === "number" ? child.weight : 1);
 		input.value = current;
 		input.addEventListener("keydown", (event) => {
@@ -955,9 +981,35 @@
 	// ---------------------------------------------------------------
 	// Popups
 
+	// The element that had focus before each popup opened. Focus goes back to it when the popup closes.
+	const openers = new Map();
+
+	function openPopup(popup) {
+		if (!popup.hidden) {
+			return;
+		}
+		const active = document.activeElement;
+		openers.set(popup, active && active !== document.body ? active : null);
+		popup.hidden = false;
+	}
+
+	function closePopup(popup) {
+		if (popup.hidden) {
+			return;
+		}
+		const hadFocus = popup.contains(document.activeElement);
+		popup.hidden = true;
+		const opener = openers.get(popup);
+		openers.delete(popup);
+		if (hadFocus && opener && opener.isConnected) {
+			opener.focus({ preventScroll: true });
+		}
+	}
+
 	function closePopups() {
-		els.quickAdd.hidden = true;
+		closePopup(els.quickAdd);
 		els.toolAdd.classList.remove("open");
+		els.toolAdd.setAttribute("aria-expanded", "false");
 	}
 
 	function toggleQuickAdd(fromToolbar) {
@@ -965,8 +1017,9 @@
 			closePopups();
 			return;
 		}
-		els.quickAdd.hidden = false;
+		openPopup(els.quickAdd);
 		els.toolAdd.classList.add("open");
+		els.toolAdd.setAttribute("aria-expanded", "true");
 		const view = viewSize();
 		const width = els.quickAdd.offsetWidth;
 		const height = els.quickAdd.offsetHeight;
@@ -988,6 +1041,10 @@
 		}
 		els.quickAdd.style.left = x + "px";
 		els.quickAdd.style.top = y + "px";
+		const first = els.quickAddList.querySelector("button");
+		if (first) {
+			first.focus({ preventScroll: true });
+		}
 	}
 
 	function buildQuickAdd() {
@@ -1012,8 +1069,29 @@
 		}
 	}
 
+	// Arrow keys move between the items of the Add Node list, as in a VS Code list
+	els.quickAddList.addEventListener("keydown", (event) => {
+		const items = Array.from(els.quickAddList.querySelectorAll("button"));
+		const index = items.indexOf(document.activeElement);
+		let next = -1;
+		if (event.key === "ArrowDown") {
+			next = (index + 1) % items.length;
+		} else if (event.key === "ArrowUp") {
+			next = (index - 1 + items.length) % items.length;
+		} else if (event.key === "Home") {
+			next = 0;
+		} else if (event.key === "End") {
+			next = items.length - 1;
+		}
+		if (next >= 0) {
+			event.preventDefault();
+			items[next].focus({ preventScroll: true });
+		}
+	});
+
 	function buildHelp() {
 		els.helpBinds.textContent = "";
+		const list = el("dl", "binds");
 		const binds = [
 			["Delete", settings.keybinds.Delete],
 			["Duplicate", settings.keybinds.Duplicate],
@@ -1024,10 +1102,13 @@
 		];
 		for (const [name, key] of binds) {
 			const row = el("div", "bind");
-			row.appendChild(el("span", "bind-name", name));
-			row.appendChild(el("span", "bind-key", key));
-			els.helpBinds.appendChild(row);
+			row.appendChild(el("dt", "bind-name", name));
+			const keyCell = el("dd", "bind-value");
+			keyCell.appendChild(el("kbd", "bind-key", key));
+			row.appendChild(keyCell);
+			list.appendChild(row);
 		}
+		els.helpBinds.appendChild(list);
 		const note = el("div", "bind-note", "Change the keybinds with the \"beetrees.keybinds\" setting. Drag the background to pan. Use the mouse wheel to zoom. Drag a node onto the trash to delete it. Drag from the bottom circle of a node to the top of another node to connect them.");
 		els.helpBinds.appendChild(note);
 
@@ -1035,14 +1116,20 @@
 		for (const nodeInfo of INFO.List) {
 			const block = el("div", "help-block");
 			block.dataset.category = nodeInfo.Type;
-			block.appendChild(el("div", "help-block-title", nodeInfo.Name));
+			block.appendChild(el("h4", "help-block-title", nodeInfo.Name));
 			block.appendChild(el("div", "help-block-text", nodeInfo.Description));
 			els.helpBlocks.appendChild(block);
 		}
 	}
 
 	function toggleHelp() {
-		els.help.hidden = !els.help.hidden;
+		if (els.help.hidden) {
+			openPopup(els.help);
+			els.helpClose.focus({ preventScroll: true });
+		} else {
+			closePopup(els.help);
+		}
+		els.toolHelp.setAttribute("aria-expanded", String(!els.help.hidden));
 	}
 
 	function showDeletePrompt(node) {
@@ -1056,16 +1143,28 @@
 			}
 		}
 		els.confirmText.textContent = text;
-		els.confirm.hidden = false;
+		openPopup(els.confirm);
 		const view = viewSize();
 		els.confirm.style.left = clamp(mouse.x, 0, view.x - els.confirm.offsetWidth) + "px";
 		els.confirm.style.top = clamp(mouse.y, 0, view.y - els.confirm.offsetHeight) + "px";
+		// Cancel gets focus, so Enter does not delete by accident
+		els.confirmNo.focus({ preventScroll: true });
 	}
 
 	function hideDeletePrompt() {
 		deleting = null;
-		els.confirm.hidden = true;
+		closePopup(els.confirm);
 	}
+
+	// The delete prompt is modal: Tab stays on its two buttons
+	els.confirm.addEventListener("keydown", (event) => {
+		if (event.key !== "Tab") {
+			return;
+		}
+		event.preventDefault();
+		const target = document.activeElement === els.confirmNo ? els.confirmYes : els.confirmNo;
+		target.focus({ preventScroll: true });
+	});
 
 	// ---------------------------------------------------------------
 	// Mouse input
@@ -1293,8 +1392,13 @@
 
 		if (key === "Escape") {
 			closePopups();
-			els.help.hidden = true;
+			closePopup(els.help);
+			els.toolHelp.setAttribute("aria-expanded", "false");
 			hideDeletePrompt();
+			return;
+		}
+		// Space and Enter activate a focused button; they are not shortcuts there
+		if (key === " " && event.target.closest && event.target.closest("button")) {
 			return;
 		}
 		if (key === " ") {
@@ -1346,9 +1450,11 @@
 	els.toolHelp.addEventListener("click", toggleHelp);
 	for (const button of document.querySelectorAll("[data-close]")) {
 		button.addEventListener("click", () => {
-			document.getElementById(button.dataset.close).hidden = true;
 			if (button.dataset.close === "quick-add") {
 				closePopups();
+			} else {
+				closePopup(document.getElementById(button.dataset.close));
+				els.toolHelp.setAttribute("aria-expanded", String(!els.help.hidden));
 			}
 		});
 	}
@@ -1378,6 +1484,7 @@
 			tree = null;
 			els.errorText.textContent = message.error;
 			els.error.hidden = false;
+			announce(message.error);
 			render();
 			return;
 		}
@@ -1412,6 +1519,7 @@
 				buildHelp();
 				if (message.showHelp) {
 					els.help.hidden = false;
+					els.toolHelp.setAttribute("aria-expanded", "true");
 				}
 				break;
 			case "settings":
