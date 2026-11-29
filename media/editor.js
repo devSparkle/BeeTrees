@@ -1,10 +1,3 @@
-/*
-	BeeTrees - Behavior tree editor for Visual Studio Code
-	Copyright (C) 2026 BeeTrees contributors
-	Based on the BTrees Studio plugin by tyridge77 and defaultio.
-	Licensed under the GNU General Public License, version 3. See LICENSE.
-*/
-
 (function () {
 	"use strict";
 

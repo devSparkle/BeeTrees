@@ -1,9 +1,3 @@
-/*
-	BeeTrees - Behavior tree editor for Visual Studio Code
-	Copyright (C) 2026 BeeTrees contributors
-	Licensed under the GNU General Public License, version 3. See LICENSE.
-*/
-
 "use strict";
 
 // Finds the problems that break a tree when it runs. The editor shows them on the nodes

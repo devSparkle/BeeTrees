@@ -1,11 +1,4 @@
 /*
-	BeeTrees - Behavior tree editor for Visual Studio Code
-	Copyright (C) 2026 BeeTrees contributors
-	Based on the BTrees Studio plugin by tyridge77 and defaultio.
-	Licensed under the GNU General Public License, version 3. See LICENSE.
-*/
-
-/*
 	All colors come from the VS Code theme (--vscode-* variables), so the editor
 	follows light, dark and high contrast themes. Do not add fixed colors here.
 	Theme color reference: https://code.visualstudio.com/api/references/theme-color
