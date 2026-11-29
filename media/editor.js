@@ -297,6 +297,17 @@
 		return nodeInfo.Parameters || {};
 	}
 
+	// The smallest height that shows the header and all parameter rows of a node
+	function minNodeHeight(gui) {
+		const header = gui.querySelector(".header");
+		const params = gui.querySelector(".params");
+		if (!header || !params) {
+			return NODE_MIN[1];
+		}
+		// scrollHeight includes the rows that the node clips now
+		return Math.max(NODE_MIN[1], Math.ceil(header.offsetHeight + params.scrollHeight));
+	}
+
 	function defaultHeight(node) {
 		// Same as the Studio plugin: 64 pixels, plus 28 pixels for each parameter, including Index
 		return 64 + ROW_HEIGHT * (Object.keys(parameterInfos(node)).length + 1);
@@ -1216,7 +1227,7 @@
 			return;
 		}
 		if (target.closest(".size-dragger")) {
-			interaction = { kind: "resize", node: node };
+			interaction = { kind: "resize", node: node, minHeight: minNodeHeight(target.closest(".node")) };
 			els.viewport.setPointerCapture(event.pointerId);
 			event.preventDefault();
 			return;
@@ -1287,7 +1298,7 @@
 				const max = node.type === "Comment" ? COMMENT_MAX : NODE_MAX;
 				node.size = [
 					Math.round(clamp(world.x - p.x, NODE_MIN[0], max[0])),
-					Math.round(clamp(world.y - p.y, NODE_MIN[1], max[1]))
+					Math.round(clamp(world.y - p.y, interaction.minHeight, max[1]))
 				];
 				const gui = els.nodes.querySelector(".node[data-id=\"" + node.id + "\"]");
 				if (gui) {
