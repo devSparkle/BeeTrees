@@ -1,0 +1,8 @@
+.vscode/**
+.git/**
+.gitmodules
+Plugin.rbxmx
+examples/**
+test/**
+**/*.vsix
+.gitignore

@@ -1,0 +1,145 @@
+{
+	"name": "beetrees",
+	"displayName": "BeeTrees: Behavior Tree Editor",
+	"description": "Visual behavior tree editor for Roblox projects that use Rojo. Based on the BTrees Studio plugin by tyridge77 and defaultio. The trees run with BehaviorTreeCreator and BehaviorTree5.",
+	"version": "0.1.0",
+	"publisher": "devsparkle",
+	"license": "GPL-3.0-only",
+	"engines": {
+		"vscode": "^1.85.0"
+	},
+	"categories": [
+		"Visualization",
+		"Other"
+	],
+	"keywords": [
+		"roblox",
+		"rojo",
+		"luau",
+		"behavior tree",
+		"ai"
+	],
+	"main": "./extension.js",
+	"scripts": {
+		"test": "bun test/treeFormat.test.js",
+		"package": "bunx @vscode/vsce package --no-dependencies --allow-missing-repository"
+	},
+	"contributes": {
+		"customEditors": [
+			{
+				"viewType": "beetrees.treeEditor",
+				"displayName": "Behavior Tree Editor",
+				"selector": [
+					{
+						"filenamePattern": "**/default.project.json"
+					}
+				],
+				"priority": "option"
+			}
+		],
+		"commands": [
+			{
+				"command": "beetrees.newTree",
+				"title": "New Behavior Tree",
+				"category": "BeeTrees"
+			},
+			{
+				"command": "beetrees.openEditor",
+				"title": "Open in Behavior Tree Editor",
+				"category": "BeeTrees",
+				"icon": "$(type-hierarchy)"
+			},
+			{
+				"command": "beetrees.openAsText",
+				"title": "Open Behavior Tree as Text",
+				"category": "BeeTrees",
+				"icon": "$(json)"
+			}
+		],
+		"menus": {
+			"explorer/context": [
+				{
+					"command": "beetrees.newTree",
+					"when": "explorerResourceIsFolder",
+					"group": "navigation@10"
+				},
+				{
+					"command": "beetrees.openEditor",
+					"when": "resourceFilename == default.project.json",
+					"group": "navigation@11"
+				}
+			],
+			"editor/title": [
+				{
+					"command": "beetrees.openEditor",
+					"when": "resourceFilename == default.project.json && activeEditor == workbench.editors.files.textFileEditor",
+					"group": "navigation"
+				},
+				{
+					"command": "beetrees.openAsText",
+					"when": "activeCustomEditorId == beetrees.treeEditor",
+					"group": "navigation"
+				}
+			]
+		},
+		"configuration": {
+			"title": "BeeTrees",
+			"properties": {
+				"beetrees.referenceViewport": {
+					"type": "object",
+					"default": {
+						"width": 1600,
+						"height": 900
+					},
+					"properties": {
+						"width": {
+							"type": "number"
+						},
+						"height": {
+							"type": "number"
+						}
+					},
+					"markdownDescription": "Node positions in the tree file are fractions of a workspace that is 20 times this size. The editor uses this size to convert positions to pixels. A larger size puts more space between the nodes."
+				},
+				"beetrees.keybinds": {
+					"type": "object",
+					"default": {
+						"Delete": "F",
+						"Duplicate": "G",
+						"LinkedDuplicate": "J",
+						"Edit": "K"
+					},
+					"properties": {
+						"Delete": {
+							"type": "string"
+						},
+						"Duplicate": {
+							"type": "string"
+						},
+						"LinkedDuplicate": {
+							"type": "string"
+						},
+						"Edit": {
+							"type": "string"
+						}
+					},
+					"markdownDescription": "The keys of the editor actions. The actions apply to the node (or line) under the mouse."
+				},
+				"beetrees.taskFileExtension": {
+					"type": "string",
+					"enum": [
+						".luau",
+						".lua"
+					],
+					"default": ".luau",
+					"description": "The file extension of new task files."
+				},
+				"beetrees.openTaskBeside": {
+					"type": "boolean",
+					"default": true,
+					"description": "Open task files next to the tree editor."
+				}
+			}
+		}
+	}
+}

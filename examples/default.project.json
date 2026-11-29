@@ -1,0 +1,24 @@
+{
+	"name": "BeeTreesExample",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"BehaviorTreeCreator": {
+				"$path": "vendor/BehaviorTreeCreator.lua",
+				"BehaviorTree5": {
+					"$path": "vendor/BehaviorTree3.lua"
+				}
+			}
+		},
+		"ServerStorage": {
+			"Trees": {
+				"$path": "src/trees"
+			}
+		},
+		"ServerScriptService": {
+			"RunGuard": {
+				"$path": "src/server/RunGuard.server.luau"
+			}
+		}
+	}
+}

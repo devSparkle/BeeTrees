@@ -1,0 +1,392 @@
+{
+	"name": "Guard",
+	"tree": {
+		"$className": "Folder",
+		"$properties": {
+			"Tags": [
+				"_BTree"
+			]
+		},
+		"Nodes": {
+			"$className": "Folder",
+			"Root": {
+				"$className": "Folder",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-root"
+				},
+				"Type": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "Root"
+					}
+				},
+				"Position": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "0.495938,0,0.483333,0"
+					}
+				},
+				"Size": {
+					"$className": "Vector3Value",
+					"$properties": {
+						"Value": [
+							260,
+							92,
+							0
+						]
+					}
+				},
+				"Outputs": {
+					"1": {
+						"$className": "ObjectValue",
+						"$attributes": {
+							"Rojo_Target_Value": "bt-guard-selector"
+						}
+					},
+					"$className": "Folder"
+				},
+				"Parameters": {
+					"$className": "Folder",
+					"Index": {
+						"$className": "IntValue",
+						"$properties": {
+							"Value": 1
+						}
+					}
+				}
+			},
+			"Node2": {
+				"$className": "Folder",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-selector"
+				},
+				"Type": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "Selector"
+					}
+				},
+				"Position": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "0.495938,0,0.492778,0"
+					}
+				},
+				"Size": {
+					"$className": "Vector3Value",
+					"$properties": {
+						"Value": [
+							260,
+							92,
+							0
+						]
+					}
+				},
+				"Outputs": {
+					"1": {
+						"$className": "ObjectValue",
+						"$attributes": {
+							"Rojo_Target_Value": "bt-guard-sequence"
+						}
+					},
+					"2": {
+						"$className": "ObjectValue",
+						"$attributes": {
+							"Rojo_Target_Value": "bt-guard-wander"
+						}
+					},
+					"$className": "Folder"
+				},
+				"Parameters": {
+					"$className": "Folder",
+					"Index": {
+						"$className": "IntValue",
+						"$properties": {
+							"Value": 2
+						}
+					}
+				}
+			},
+			"Node3": {
+				"$className": "Folder",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-sequence"
+				},
+				"Type": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "Sequence"
+					}
+				},
+				"Position": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "0.485938,0,0.502222,0"
+					}
+				},
+				"Size": {
+					"$className": "Vector3Value",
+					"$properties": {
+						"Value": [
+							260,
+							92,
+							0
+						]
+					}
+				},
+				"Outputs": {
+					"1": {
+						"$className": "ObjectValue",
+						"$attributes": {
+							"Rojo_Target_Value": "bt-guard-query"
+						}
+					},
+					"2": {
+						"$className": "ObjectValue",
+						"$attributes": {
+							"Rojo_Target_Value": "bt-guard-attack"
+						}
+					},
+					"$className": "Folder"
+				},
+				"Parameters": {
+					"$className": "Folder",
+					"Index": {
+						"$className": "IntValue",
+						"$properties": {
+							"Value": 3
+						}
+					}
+				}
+			},
+			"Node4": {
+				"$className": "Folder",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-query"
+				},
+				"Type": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "Blackboard Query"
+					}
+				},
+				"Position": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "0.480625,0,0.512222,0"
+					}
+				},
+				"Size": {
+					"$className": "Vector3Value",
+					"$properties": {
+						"Value": [
+							260,
+							148,
+							0
+						]
+					}
+				},
+				"Outputs": {
+					"$className": "Folder"
+				},
+				"Parameters": {
+					"$className": "Folder",
+					"Index": {
+						"$className": "IntValue",
+						"$properties": {
+							"Value": 4
+						}
+					},
+					"Board": {
+						"$className": "StringValue",
+						"$properties": {
+							"Value": "Entity"
+						}
+					},
+					"Key": {
+						"$className": "StringValue",
+						"$properties": {
+							"Value": "Target"
+						}
+					},
+					"Value": {
+						"$className": "StringValue",
+						"$properties": {
+							"Value": "set"
+						}
+					}
+				}
+			},
+			"Attack": {
+				"$className": "Folder",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-attack"
+				},
+				"Type": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "Task"
+					}
+				},
+				"Position": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "0.490625,0,0.512222,0"
+					}
+				},
+				"Size": {
+					"$className": "Vector3Value",
+					"$properties": {
+						"Value": [
+							260,
+							92,
+							0
+						]
+					}
+				},
+				"Outputs": {
+					"$className": "Folder"
+				},
+				"Parameters": {
+					"$className": "Folder",
+					"Index": {
+						"$className": "IntValue",
+						"$properties": {
+							"Value": 5
+						}
+					}
+				},
+				"Attack": {
+					"$path": "Attack.luau"
+				}
+			},
+			"Wander": {
+				"$className": "Folder",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-wander"
+				},
+				"Type": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "Task"
+					}
+				},
+				"Position": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "0.505938,0,0.502222,0"
+					}
+				},
+				"Size": {
+					"$className": "Vector3Value",
+					"$properties": {
+						"Value": [
+							260,
+							92,
+							0
+						]
+					}
+				},
+				"Outputs": {
+					"$className": "Folder"
+				},
+				"Parameters": {
+					"$className": "Folder",
+					"Index": {
+						"$className": "IntValue",
+						"$properties": {
+							"Value": 6
+						}
+					}
+				},
+				"Wander": {
+					"$path": "Wander.luau"
+				}
+			},
+			"Node7": {
+				"$className": "Folder",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-note"
+				},
+				"Type": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "Comment"
+					}
+				},
+				"Position": {
+					"$className": "StringValue",
+					"$properties": {
+						"Value": "0.505938,0,0.481667,0"
+					}
+				},
+				"Size": {
+					"$className": "Vector3Value",
+					"$properties": {
+						"Value": [
+							260,
+							120,
+							0
+						]
+					}
+				},
+				"Outputs": {
+					"$className": "Folder"
+				},
+				"Parameters": {
+					"$className": "Folder",
+					"Index": {
+						"$className": "IntValue",
+						"$properties": {
+							"Value": 7
+						}
+					},
+					"CommentText": {
+						"$className": "StringValue",
+						"$properties": {
+							"Value": "Attack the target if the guard has one. Otherwise wander."
+						}
+					},
+					"TextScaled": {
+						"$className": "BoolValue",
+						"$properties": {
+							"Value": false
+						}
+					},
+					"CenterAligned": {
+						"$className": "BoolValue",
+						"$properties": {
+							"Value": false
+						}
+					}
+				}
+			}
+		},
+		"Zoom": {
+			"$className": "NumberValue",
+			"$properties": {
+				"Value": 1
+			}
+		},
+		"WorkspaceX": {
+			"$className": "Vector3Value",
+			"$properties": {
+				"Value": [
+					-1,
+					-1,
+					0
+				]
+			}
+		},
+		"WorkspaceY": {
+			"$className": "Vector3Value",
+			"$properties": {
+				"Value": [
+					-1,
+					-1,
+					0
+				]
+			}
+		}
+	}
+}

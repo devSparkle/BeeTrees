@@ -1,0 +1,585 @@
+/*
+	BeeTrees - Behavior tree editor for Visual Studio Code
+	Copyright (C) 2026 BeeTrees contributors
+	Based on the BTrees Studio plugin by tyridge77 and defaultio.
+
+	This program is free software: you can redistribute it and/or modify
+	it under the terms of the GNU General Public License as published by
+	the Free Software Foundation, version 3.
+
+	This program is distributed in the hope that it will be useful,
+	but WITHOUT ANY WARRANTY; without even the implied warranty of
+	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+	GNU General Public License for more details.
+
+	You should have received a copy of the GNU General Public License
+	along with this program. If not, see <https://www.gnu.org/licenses/>.
+*/
+
+"use strict";
+
+const vscode = require("vscode");
+const format = require("./src/treeFormat");
+
+const VIEW_TYPE = "beetrees.treeEditor";
+const TREE_FILE = "default.project.json";
+
+const TASK_TEMPLATE = `local task = {}
+
+local SUCCESS,FAIL,RUNNING = 1,2,3
+
+-- Any arguments passed into Tree:run(obj) can be received after the first parameter, obj
+-- Example: Tree:run(obj,deltaTime) - > task.start(obj, deltaTime), task.run(obj, deltaTime), task.finish(obj, status, deltaTime)
+
+-- Blackboards
+	-- objects attached to the tree have tables injected into them called Blackboards.
+	-- these can be read from and written to by the tree using the Blackboard node, and can be accessed in tasks via object.Blackboard
+--
+
+function task.start(obj)
+	--[[
+		(optional) this function is called directly before the run method
+		is called. It allows you to setup things before starting to run
+		Beware: if task is resumed after calling running(), start is not called.
+	--]]
+
+	local Blackboard = obj.Blackboard
+
+end
+function task.finish(obj, status)
+	--[[
+		(optional) this function is called directly after the run method
+		is completed with either success() or fail(). It allows you to clean up
+		things, after you run the task.
+	--]]
+
+	local Blackboard = obj.Blackboard
+
+end
+function task.run(obj)
+	--[[
+		This is the meat of your task. The run method does everything you want it to do.
+
+		Finish it by returning one of the following:
+			SUCCESS - The task did run successfully
+			FAIL    - The task did fail
+			RUNNING - The task is still running and will be called directly from parent node
+	--]]
+
+	local Blackboard = obj.Blackboard
+
+	return SUCCESS
+end
+return task
+`;
+
+const INVALID_FILE_CHARACTERS = /[\\/:*?"<>|\u0000-\u001f]/g;
+const INVALID_NAME = /[\\/:*?"<>|\u0000-\u001f]/;
+
+function getSettings() {
+	const config = vscode.workspace.getConfiguration("beetrees");
+	const viewport = config.get("referenceViewport") || {};
+	const keybinds = Object.assign(
+		{ Delete: "F", Duplicate: "G", LinkedDuplicate: "J", Edit: "K" },
+		config.get("keybinds") || {}
+	);
+	return {
+		referenceViewport: {
+			width: Number(viewport.width) > 0 ? Number(viewport.width) : 1600,
+			height: Number(viewport.height) > 0 ? Number(viewport.height) : 900
+		},
+		keybinds: keybinds,
+		taskFileExtension: config.get("taskFileExtension") || ".luau",
+		openTaskBeside: config.get("openTaskBeside") !== false
+	};
+}
+
+function getNonce() {
+	const characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+	let nonce = "";
+	for (let i = 0; i < 32; i++) {
+		nonce += characters.charAt(Math.floor(Math.random() * characters.length));
+	}
+	return nonce;
+}
+
+async function exists(uri) {
+	try {
+		await vscode.workspace.fs.stat(uri);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function validateTreeName(name) {
+	if (!name || !name.trim()) {
+		return "Enter a name.";
+	}
+	if (name !== name.trim()) {
+		return "The name can not start or end with a space.";
+	}
+	if (INVALID_NAME.test(name)) {
+		return "The name can not contain \\ / : * ? \" < > |.";
+	}
+	if (name === "." || name === "..") {
+		return "This name is not permitted.";
+	}
+	return null;
+}
+
+/**
+ * Finds the names of all the behavior trees in the workspace.
+ */
+async function findTreeNames() {
+	const names = new Set();
+	const files = await vscode.workspace.findFiles("**/" + TREE_FILE, "**/node_modules/**", 1000);
+	for (const file of files) {
+		try {
+			const bytes = await vscode.workspace.fs.readFile(file);
+			const json = JSON.parse(Buffer.from(bytes).toString("utf8"));
+			if (format.isTreeProject(json) && typeof json.name === "string") {
+				names.add(json.name);
+			}
+		} catch {
+			// Not a tree, or not valid JSON
+		}
+	}
+	return Array.from(names).sort();
+}
+
+async function findTreeFile(name) {
+	const files = await vscode.workspace.findFiles("**/" + TREE_FILE, "**/node_modules/**", 1000);
+	for (const file of files) {
+		try {
+			const bytes = await vscode.workspace.fs.readFile(file);
+			const json = JSON.parse(Buffer.from(bytes).toString("utf8"));
+			if (format.isTreeProject(json) && json.name === name) {
+				return file;
+			}
+		} catch {
+			// Not a tree, or not valid JSON
+		}
+	}
+	return undefined;
+}
+
+class TreeEditorProvider {
+	constructor(context) {
+		this.context = context;
+	}
+
+	async resolveCustomTextEditor(document, panel) {
+		const mediaRoot = vscode.Uri.joinPath(this.context.extensionUri, "media");
+		panel.webview.options = { enableScripts: true, localResourceRoots: [mediaRoot] };
+		panel.webview.html = this.getHtml(panel.webview, mediaRoot);
+
+		const session = {
+			document: document,
+			panel: panel,
+			currentEditId: undefined,
+			queue: Promise.resolve()
+		};
+
+		const postUpdate = (editId) => {
+			try {
+				const tree = format.parseTree(document.getText());
+				panel.webview.postMessage({ type: "update", tree: tree, editId: editId });
+			} catch (error) {
+				panel.webview.postMessage({ type: "update", error: error.message });
+			}
+		};
+
+		const subscriptions = [
+			vscode.workspace.onDidChangeTextDocument((event) => {
+				if (event.document.uri.toString() === document.uri.toString() && event.contentChanges.length > 0) {
+					postUpdate(session.currentEditId);
+				}
+			}),
+			vscode.workspace.onDidChangeConfiguration((event) => {
+				if (event.affectsConfiguration("beetrees")) {
+					panel.webview.postMessage({ type: "settings", settings: getSettings() });
+				}
+			})
+		];
+		panel.onDidDispose(() => subscriptions.forEach((subscription) => subscription.dispose()));
+
+		panel.webview.onDidReceiveMessage((message) => {
+			switch (message.type) {
+				case "ready": {
+					const ranBefore = this.context.globalState.get("ranBefore");
+					if (!ranBefore) {
+						this.context.globalState.update("ranBefore", true);
+					}
+					panel.webview.postMessage({ type: "init", settings: getSettings(), showHelp: !ranBefore });
+					postUpdate(undefined);
+					break;
+				}
+				case "edit":
+					// Apply edits one after the other, in the order they come in
+					session.queue = session.queue
+						.then(() => this.applyTree(session, message.tree, message.editId))
+						.catch((error) => vscode.window.showErrorMessage("BeeTrees: " + error.message));
+					break;
+				case "openTask":
+					this.openTask(document, message.nodeId).catch((error) => vscode.window.showErrorMessage("BeeTrees: " + error.message));
+					break;
+				case "openTree":
+					this.openTree(message.name).catch((error) => vscode.window.showErrorMessage("BeeTrees: " + error.message));
+					break;
+				case "renameTree":
+					session.queue = session.queue
+						.then(() => this.renameTree(session, message.name))
+						.catch((error) => vscode.window.showErrorMessage("BeeTrees: " + error.message));
+					break;
+				case "requestTreeNames":
+					findTreeNames().then((names) => panel.webview.postMessage({ type: "treeNames", names: names }));
+					break;
+				case "openAsText":
+					vscode.commands.executeCommand("vscode.openWith", document.uri, "default");
+					break;
+				case "error":
+					vscode.window.showWarningMessage("BeeTrees: " + message.message);
+					break;
+			}
+		});
+	}
+
+	getHtml(webview, mediaRoot) {
+		const nonce = getNonce();
+		const script = webview.asWebviewUri(vscode.Uri.joinPath(mediaRoot, "editor.js"));
+		const nodeInfo = webview.asWebviewUri(vscode.Uri.joinPath(mediaRoot, "nodeInfo.js"));
+		const style = webview.asWebviewUri(vscode.Uri.joinPath(mediaRoot, "editor.css"));
+		return `<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link href="${style}" rel="stylesheet">
+	<title>Behavior Tree Editor</title>
+</head>
+<body>
+	<div id="viewport">
+		<div id="world">
+			<svg id="lines" xmlns="http://www.w3.org/2000/svg"></svg>
+			<div id="nodes"></div>
+			<div id="weights"></div>
+		</div>
+	</div>
+	<div id="vignette"></div>
+	<div id="toolbar">
+		<button id="tool-add" class="tool">Add</button>
+		<button id="tool-help" class="tool">Help</button>
+		<span id="zoom-text">1x</span>
+	</div>
+	<div id="trash" hidden><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></div>
+	<div id="quick-add" class="popup" hidden>
+		<div class="popup-header"><span>Add Node</span><button class="close" data-close="quick-add">✕</button></div>
+		<div class="popup-body" id="quick-add-list"></div>
+	</div>
+	<div id="help" class="popup" hidden>
+		<div class="help-header">
+			<div class="help-logo"><svg viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 .01M12 12v4M12 16l-6 4M12 16l6 4M12 6V3"/></svg></div>
+			<div class="help-titles">
+				<div class="help-title">Behavior Trees</div>
+				<div class="help-version">BeeTrees for Visual Studio Code</div>
+				<div class="help-credits">Originally built by tyridge77. Forked to heck by defaultio. BeeTrees by devSparkle.</div>
+			</div>
+			<button class="close" data-close="help">✕</button>
+		</div>
+		<div class="help-section-title">Keybinds</div>
+		<div id="help-binds"></div>
+		<div id="help-blocks"></div>
+	</div>
+	<div id="confirm" class="popup" hidden>
+		<div id="confirm-text"></div>
+		<div class="confirm-buttons">
+			<button id="confirm-yes" title="Delete">✓</button>
+			<button id="confirm-no" title="Cancel">✕</button>
+		</div>
+	</div>
+	<div id="error" hidden>
+		<div id="error-text"></div>
+		<button id="error-open-text">Open as text</button>
+	</div>
+	<div id="toast" hidden></div>
+	<datalist id="tree-names"></datalist>
+	<script nonce="${nonce}" src="${nodeInfo}"></script>
+	<script nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`;
+	}
+
+	/**
+	 * Writes the tree from the webview into the document.
+	 * Makes a task file for each task node that does not have one.
+	 */
+	async applyTree(session, tree, editId) {
+		const document = session.document;
+		const settings = getSettings();
+		const folder = vscode.Uri.joinPath(document.uri, "..");
+
+		let previous;
+		try {
+			previous = JSON.parse(document.getText());
+		} catch {
+			previous = undefined;
+		}
+
+		const ids = new Set(tree.nodes.map((node) => node.id));
+		const usedPaths = new Set(tree.nodes.filter((node) => node.task && node.task.path).map((node) => node.task.path.toLowerCase()));
+		for (const node of tree.nodes) {
+			if (node.link && !ids.has(node.link)) {
+				node.link = undefined;
+			}
+			if (node.type !== "Task" || node.link || (node.task && node.task.path)) {
+				continue;
+			}
+			const base = (node.name.replace(INVALID_FILE_CHARACTERS, "_") || "Task");
+			let fileName = base + settings.taskFileExtension;
+			let counter = 2;
+			while (usedPaths.has(fileName.toLowerCase()) || await exists(vscode.Uri.joinPath(folder, fileName))) {
+				fileName = base + "_" + counter + settings.taskFileExtension;
+				counter++;
+			}
+			usedPaths.add(fileName.toLowerCase());
+			await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, fileName), Buffer.from(TASK_TEMPLATE, "utf8"));
+			node.task = { path: fileName };
+		}
+
+		const text = format.serializeTree(tree, previous);
+		if (text === document.getText()) {
+			// Nothing changed in the file, but the webview must still get the result
+			session.panel.webview.postMessage({ type: "update", tree: format.parseTree(text), editId: editId });
+			return;
+		}
+		const edit = new vscode.WorkspaceEdit();
+		edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), text);
+		session.currentEditId = editId;
+		try {
+			await vscode.workspace.applyEdit(edit);
+		} finally {
+			session.currentEditId = undefined;
+		}
+	}
+
+	findTaskNode(tree, nodeId) {
+		const byId = new Map(tree.nodes.map((node) => [node.id, node]));
+		let node = byId.get(nodeId);
+		const visited = new Set();
+		while (node && node.link && !visited.has(node.id)) {
+			visited.add(node.id);
+			node = byId.get(node.link);
+		}
+		return node;
+	}
+
+	async openTask(document, nodeId) {
+		const tree = format.parseTree(document.getText());
+		const node = this.findTaskNode(tree, nodeId);
+		if (!node || !node.task || !node.task.path) {
+			vscode.window.showWarningMessage("BeeTrees: This task has no task file yet. Save the tree, then try again.");
+			return;
+		}
+		const uri = vscode.Uri.joinPath(document.uri, "..", node.task.path);
+		if (!(await exists(uri))) {
+			const answer = await vscode.window.showWarningMessage(
+				"The task file \"" + node.task.path + "\" does not exist. Make it from the task template?",
+				{ modal: true },
+				"Make File"
+			);
+			if (answer !== "Make File") {
+				return;
+			}
+			await vscode.workspace.fs.writeFile(uri, Buffer.from(TASK_TEMPLATE, "utf8"));
+		}
+		const settings = getSettings();
+		await vscode.window.showTextDocument(uri, {
+			preview: false,
+			viewColumn: settings.openTaskBeside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active
+		});
+	}
+
+	async openTree(name) {
+		if (!name) {
+			vscode.window.showWarningMessage("BeeTrees: This Tree node has no TreeID.");
+			return;
+		}
+		const file = await findTreeFile(name);
+		if (!file) {
+			vscode.window.showWarningMessage("BeeTrees: There is no behavior tree with the name \"" + name + "\" in the workspace.");
+			return;
+		}
+		await vscode.commands.executeCommand("vscode.openWith", file, VIEW_TYPE);
+	}
+
+	/**
+	 * Renames a tree. The tree name is also the name of the folder that holds the tree file,
+	 * so this saves the tree and renames the folder.
+	 */
+	async renameTree(session, newName) {
+		const document = session.document;
+		const problem = validateTreeName(newName);
+		if (problem) {
+			vscode.window.showWarningMessage("BeeTrees: " + problem);
+			session.panel.webview.postMessage({ type: "update", tree: format.parseTree(document.getText()) });
+			return;
+		}
+		const tree = format.parseTree(document.getText());
+		if (tree.name === newName) {
+			return;
+		}
+
+		const oldFolder = vscode.Uri.joinPath(document.uri, "..");
+		const parent = vscode.Uri.joinPath(oldFolder, "..");
+		const oldFolderName = oldFolder.path.split("/").pop();
+		const folderMatches = oldFolderName === tree.name;
+		const newFolder = vscode.Uri.joinPath(parent, newName);
+
+		if (folderMatches && await exists(newFolder)) {
+			vscode.window.showWarningMessage("BeeTrees: The folder \"" + newName + "\" already exists.");
+			session.panel.webview.postMessage({ type: "update", tree: tree });
+			return;
+		}
+
+		const message = folderMatches
+			? "Rename the tree \"" + tree.name + "\" to \"" + newName + "\"? This saves the tree and renames its folder. Tree nodes in other trees that use the old TreeID do not change."
+			: "Rename the tree \"" + tree.name + "\" to \"" + newName + "\"? Tree nodes in other trees that use the old TreeID do not change.";
+		const answer = await vscode.window.showWarningMessage(message, { modal: true }, "Rename");
+		if (answer !== "Rename") {
+			session.panel.webview.postMessage({ type: "update", tree: tree });
+			return;
+		}
+
+		tree.name = newName;
+		let previous;
+		try {
+			previous = JSON.parse(document.getText());
+		} catch {
+			previous = undefined;
+		}
+		const edit = new vscode.WorkspaceEdit();
+		edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), format.serializeTree(tree, previous));
+		await vscode.workspace.applyEdit(edit);
+
+		if (!folderMatches) {
+			return;
+		}
+
+		await document.save();
+
+		// Close the editors of this tree, rename the folder, then open the tree again
+		const tabs = [];
+		for (const group of vscode.window.tabGroups.all) {
+			for (const tab of group.tabs) {
+				const input = tab.input;
+				if (input && input.uri && input.uri.toString() === document.uri.toString()) {
+					tabs.push(tab);
+				}
+			}
+		}
+		await vscode.window.tabGroups.close(tabs);
+		await vscode.workspace.fs.rename(oldFolder, newFolder, { overwrite: false });
+		await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.joinPath(newFolder, TREE_FILE), VIEW_TYPE);
+	}
+}
+
+async function newTree(uri) {
+	let parent;
+	if (uri instanceof vscode.Uri) {
+		try {
+			const stat = await vscode.workspace.fs.stat(uri);
+			parent = stat.type & vscode.FileType.Directory ? uri : vscode.Uri.joinPath(uri, "..");
+		} catch {
+			parent = undefined;
+		}
+	}
+	if (!parent) {
+		const picked = await vscode.window.showOpenDialog({
+			canSelectFiles: false,
+			canSelectFolders: true,
+			canSelectMany: false,
+			defaultUri: vscode.workspace.workspaceFolders ? vscode.workspace.workspaceFolders[0].uri : undefined,
+			openLabel: "Make Tree Here"
+		});
+		if (!picked || picked.length === 0) {
+			return;
+		}
+		parent = picked[0];
+	}
+
+	const name = await vscode.window.showInputBox({
+		title: "New Behavior Tree",
+		prompt: "The name of the tree. Tree nodes use this name as the TreeID.",
+		value: "NewTree",
+		validateInput: async (value) => {
+			const problem = validateTreeName(value);
+			if (problem) {
+				return problem;
+			}
+			if (await exists(vscode.Uri.joinPath(parent, value))) {
+				return "The folder \"" + value + "\" already exists.";
+			}
+			return null;
+		}
+	});
+	if (!name) {
+		return;
+	}
+
+	const folder = vscode.Uri.joinPath(parent, name);
+	const file = vscode.Uri.joinPath(folder, TREE_FILE);
+	await vscode.workspace.fs.createDirectory(folder);
+	await vscode.workspace.fs.writeFile(file, Buffer.from(format.serializeTree(format.createTree(name)), "utf8"));
+	await vscode.commands.executeCommand("vscode.openWith", file, VIEW_TYPE);
+}
+
+async function openEditor(uri) {
+	let target = uri instanceof vscode.Uri ? uri : undefined;
+	if (!target && vscode.window.activeTextEditor) {
+		target = vscode.window.activeTextEditor.document.uri;
+	}
+	if (!target) {
+		vscode.window.showWarningMessage("BeeTrees: Select a tree folder or a " + TREE_FILE + " file.");
+		return;
+	}
+	try {
+		const stat = await vscode.workspace.fs.stat(target);
+		if (stat.type & vscode.FileType.Directory) {
+			target = vscode.Uri.joinPath(target, TREE_FILE);
+		}
+	} catch {
+		// Let openWith report the problem
+	}
+	await vscode.commands.executeCommand("vscode.openWith", target, VIEW_TYPE);
+}
+
+async function openAsText(uri) {
+	let target = uri instanceof vscode.Uri ? uri : undefined;
+	if (!target) {
+		const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+		if (tab && tab.input && tab.input.uri) {
+			target = tab.input.uri;
+		}
+	}
+	if (target) {
+		await vscode.commands.executeCommand("vscode.openWith", target, "default");
+	}
+}
+
+function activate(context) {
+	context.subscriptions.push(
+		vscode.window.registerCustomEditorProvider(VIEW_TYPE, new TreeEditorProvider(context), {
+			webviewOptions: { retainContextWhenHidden: true },
+			supportsMultipleEditorsPerDocument: true
+		}),
+		vscode.commands.registerCommand("beetrees.newTree", newTree),
+		vscode.commands.registerCommand("beetrees.openEditor", openEditor),
+		vscode.commands.registerCommand("beetrees.openAsText", openAsText)
+	);
+}
+
+function deactivate() {}
+
+module.exports = { activate, deactivate };
