@@ -72,7 +72,7 @@ function messages(problems) {
 	assert.ok(messages(validateTree(tree)).includes("Enter the Key that this query reads."));
 }
 
-// Tree node: empty TreeID, and a TreeID that is not in the workspace
+// Tree node: empty TreeID, a TreeID that is not in the workspace, and a TreeID that more than one tree uses
 {
 	const tree = load();
 	const tree2 = node(tree, "Wander");
@@ -82,6 +82,9 @@ function messages(problems) {
 	tree2.params.TreeID.value = "Patrol";
 	assert.ok(messages(validateTree(tree, { treeNames: new Set(["Guard"]) })).includes("There is no tree with the name \"Patrol\" in the workspace."));
 	assert.ok(!messages(validateTree(tree, { treeNames: new Set(["Guard", "Patrol"]) })).some((text) => text.includes("Patrol")));
+	const duplicate = validateTree(tree, { treeNames: new Set(["Guard", "Patrol"]), duplicateTreeNames: new Set(["Patrol"]) });
+	assert.ok(duplicate.some((problem) => problem.nodeId === tree2.id && problem.severity === "warning" && problem.message === "More than one tree in the workspace has the name \"Patrol\". This node can run the wrong tree."));
+	assert.ok(!messages(validateTree(tree, { treeNames: new Set(["Guard", "Patrol"]), duplicateTreeNames: new Set(["Guard"]) })).some((text) => text.includes("Patrol")));
 }
 
 // Missing task file

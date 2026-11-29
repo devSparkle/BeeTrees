@@ -31,6 +31,7 @@ function isBlank(value) {
 /**
  * @param tree The parsed tree (format.parseTree).
  * @param options.treeNames A Set of the tree names in the workspace, or undefined to skip that check.
+ * @param options.duplicateTreeNames A Set of the tree names that more than one tree in the workspace uses, or undefined to skip that check.
  * @param options.missingTaskFiles A Set of the IDs of the task nodes whose task file does not exist.
  * @returns A list of { nodeId, severity: "error" | "warning", message }. nodeId is null for a problem of the full tree.
  */
@@ -63,6 +64,8 @@ function validateTree(tree, options) {
 				add(node, "warning", "Enter the TreeID of the tree that this node runs.");
 			} else if (options.treeNames && !options.treeNames.has(String(treeId))) {
 				add(node, "warning", "There is no tree with the name \"" + treeId + "\" in the workspace.");
+			} else if (options.duplicateTreeNames && options.duplicateTreeNames.has(String(treeId))) {
+				add(node, "warning", "More than one tree in the workspace has the name \"" + treeId + "\". This node can run the wrong tree.");
 			}
 		}
 

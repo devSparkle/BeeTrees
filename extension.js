@@ -117,31 +117,43 @@ function validateTreeName(name) {
 /**
  * Finds the names of all the behavior trees in the workspace.
  */
-async function findTreeNames() {
-	const names = new Set();
+async function countTreeNames() {
+	const counts = new Map();
 	const files = await vscode.workspace.findFiles("**/" + TREE_FILE, "**/node_modules/**", 1000);
 	for (const file of files) {
 		try {
 			const bytes = await vscode.workspace.fs.readFile(file);
 			const json = JSON.parse(Buffer.from(bytes).toString("utf8"));
 			if (format.isTreeProject(json) && typeof json.name === "string") {
-				names.add(json.name);
+				counts.set(json.name, (counts.get(json.name) || 0) + 1);
 			}
 		} catch {
 			// Not a tree, or not valid JSON
 		}
 	}
-	return Array.from(names).sort();
+	return counts;
+}
+
+async function findTreeNames() {
+	return Array.from((await countTreeNames()).keys()).sort();
 }
 
 // The tree names change rarely, so a short cache keeps the validation fast
-let treeNamesCache = { time: 0, names: undefined };
+let treeNamesCache = { time: 0, names: undefined, duplicates: undefined };
 
+/**
+ * @returns { names, duplicates }: a Set of all the tree names, and a Set of the names that more than one tree uses.
+ */
 async function cachedTreeNames() {
 	if (!treeNamesCache.names || Date.now() - treeNamesCache.time > 10000) {
-		treeNamesCache = { time: Date.now(), names: new Set(await findTreeNames()) };
+		const counts = await countTreeNames();
+		treeNamesCache = {
+			time: Date.now(),
+			names: new Set(counts.keys()),
+			duplicates: new Set(Array.from(counts).filter(([, count]) => count > 1).map(([name]) => name))
+		};
 	}
-	return treeNamesCache.names;
+	return treeNamesCache;
 }
 
 /**
@@ -221,7 +233,8 @@ class TreeEditorProvider {
 				missingTaskFiles.add(node.id);
 			}
 		}
-		const problems = validateTree(tree, { treeNames: await cachedTreeNames(), missingTaskFiles: missingTaskFiles });
+		const treeNames = await cachedTreeNames();
+		const problems = validateTree(tree, { treeNames: treeNames.names, duplicateTreeNames: treeNames.duplicates, missingTaskFiles: missingTaskFiles });
 		const byId = new Map(tree.nodes.map((node) => [node.id, node]));
 		this.diagnostics.set(document.uri, problems.map((problem) => {
 			const node = problem.nodeId ? byId.get(problem.nodeId) : undefined;
