@@ -20,6 +20,7 @@
 
 const vscode = require("vscode");
 const format = require("./src/treeFormat");
+const { validateTree } = require("./src/validate");
 
 const VIEW_TYPE = "beetrees.treeEditor";
 const TREE_FILE = "default.project.json";
@@ -89,6 +90,9 @@ function getSettings() {
 			height: Number(viewport.height) > 0 ? Number(viewport.height) : 900
 		},
 		keybinds: keybinds,
+		// VS Code's own motion setting. "auto" follows the system, which the webview CSS reads itself.
+		reduceMotion: vscode.workspace.getConfiguration("workbench").get("reduceMotion") === "on",
+		mouseWheel: config.get("mouseWheel") === "zoom" ? "zoom" : "pan",
 		taskFileExtension: config.get("taskFileExtension") || ".luau",
 		openTaskBeside: config.get("openTaskBeside") !== false
 	};
@@ -148,6 +152,32 @@ async function findTreeNames() {
 	return Array.from(names).sort();
 }
 
+// The tree names change rarely, so a short cache keeps the validation fast
+let treeNamesCache = { time: 0, names: undefined };
+
+async function cachedTreeNames() {
+	if (!treeNamesCache.names || Date.now() - treeNamesCache.time > 10000) {
+		treeNamesCache = { time: Date.now(), names: new Set(await findTreeNames()) };
+	}
+	return treeNamesCache.names;
+}
+
+/**
+ * Finds the text range of the folder of a node in the tree file, for the Problems panel.
+ */
+function nodeRange(document, name) {
+	const text = document.getText();
+	const nodesIndex = text.indexOf("\"Nodes\"");
+	const key = JSON.stringify(name);
+	const pattern = new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*:\\s*\\{", "g");
+	pattern.lastIndex = Math.max(0, nodesIndex);
+	const match = pattern.exec(text);
+	if (!match) {
+		return new vscode.Range(0, 0, 0, 0);
+	}
+	return new vscode.Range(document.positionAt(match.index), document.positionAt(match.index + key.length));
+}
+
 async function findTreeFile(name) {
 	const files = await vscode.workspace.findFiles("**/" + TREE_FILE, "**/node_modules/**", 1000);
 	for (const file of files) {
@@ -164,9 +194,143 @@ async function findTreeFile(name) {
 	return undefined;
 }
 
+// Commands that the webview runs on the focused node, or on the node of a context menu
+const WEBVIEW_COMMANDS = [
+	"addNode", "showHelp", "zoomIn", "zoomOut", "fitTree",
+	"connectTo", "disconnect", "moveNode", "resizeNode",
+	"duplicateNode", "linkedDuplicateNode", "editNode", "deleteNode", "nodeActions"
+];
+
+const ACCESSIBILITY_HELP = [
+	"Tab moves focus to the tree. The arrow keys move between nodes: Down and Up go to the next and previous node, Right goes to the first child, and Left goes to the parent. Home and End go to the first and last node.",
+	"Enter edits the fields of a node. Enter or Escape in a field goes back to the node.",
+	"Shift and an arrow key move the node and its children. Add Alt for large steps.",
+	"Shift+F10 or the context menu key opens the node actions: connect, disconnect, move, resize, duplicate, edit and delete. All actions are also in the Command Palette, with the prefix \"BeeTrees\".",
+	"The single-key shortcuts come from the \"beetrees.keybinds\" setting. An empty value turns a key off. You can also bind the BeeTrees commands in the Keyboard Shortcuts editor.",
+	"Open as Text shows the tree as JSON."
+].join("\n\n");
+
 class TreeEditorProvider {
-	constructor(context) {
+	constructor(context, diagnostics) {
 		this.context = context;
+		this.diagnostics = diagnostics;
+		this.sessions = new Set();
+		this.activeSession = undefined;
+	}
+
+	/**
+	 * Finds the problems of the tree. The webview shows them on the nodes, and VS Code in the Problems panel.
+	 */
+	async validate(session) {
+		const document = session.document;
+		let tree;
+		try {
+			tree = format.parseTree(document.getText());
+		} catch {
+			this.diagnostics.delete(document.uri);
+			session.panel.webview.postMessage({ type: "problems", problems: [] });
+			return;
+		}
+		const folder = vscode.Uri.joinPath(document.uri, "..");
+		const missingTaskFiles = new Set();
+		for (const node of tree.nodes) {
+			if (node.type === "Task" && !node.link && node.task && node.task.path && !(await exists(vscode.Uri.joinPath(folder, node.task.path)))) {
+				missingTaskFiles.add(node.id);
+			}
+		}
+		const problems = validateTree(tree, { treeNames: await cachedTreeNames(), missingTaskFiles: missingTaskFiles });
+		const byId = new Map(tree.nodes.map((node) => [node.id, node]));
+		this.diagnostics.set(document.uri, problems.map((problem) => {
+			const node = problem.nodeId ? byId.get(problem.nodeId) : undefined;
+			const diagnostic = new vscode.Diagnostic(
+				node ? nodeRange(document, node.name) : new vscode.Range(0, 0, 0, 0),
+				node ? node.name + ": " + problem.message : problem.message,
+				problem.severity === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning
+			);
+			diagnostic.source = "BeeTrees";
+			return diagnostic;
+		}));
+		session.panel.webview.postMessage({ type: "problems", problems: problems });
+	}
+
+	scheduleValidate(session) {
+		clearTimeout(session.validateTimer);
+		session.validateTimer = setTimeout(() => {
+			this.validate(session).catch((error) => console.error("BeeTrees validation:", error));
+		}, 300);
+	}
+
+	/**
+	 * Sends a command to the active tree editor. The node ID comes from the context menu of a node.
+	 */
+	runWebviewCommand(command, arg) {
+		const session = this.activeSession;
+		if (!session) {
+			return;
+		}
+		const nodeId = arg && typeof arg.beetreesNodeId === "string" ? arg.beetreesNodeId : undefined;
+		session.panel.webview.postMessage({ type: "command", command: command, nodeId: nodeId });
+	}
+
+	async pickConnectTarget(session, message) {
+		const picked = await vscode.window.showQuickPick(message.items.map((item) => ({
+			label: item.label,
+			description: item.description,
+			id: item.id
+		})), {
+			title: message.title,
+			placeHolder: message.items.length ? "Select the node that becomes a child" : "No node can become a child of this node"
+		});
+		if (picked) {
+			session.panel.webview.postMessage({ type: "command", command: "connectChosen", nodeId: message.nodeId, targetId: picked.id });
+		}
+	}
+
+	async pickNodeAction(session, message) {
+		const picked = await vscode.window.showQuickPick(message.items, { title: message.title, placeHolder: "Select an action" });
+		if (picked) {
+			session.panel.webview.postMessage({ type: "command", command: picked.command, nodeId: message.nodeId });
+		}
+	}
+
+	async askSize(session, message) {
+		const ask = (label, value, min, max) => vscode.window.showInputBox({
+			title: "Resize " + message.name,
+			prompt: label + " in pixels, from " + min + " to " + max + ".",
+			value: String(value),
+			validateInput: (text) => {
+				const number = Number(text);
+				if (text.trim() === "" || !Number.isFinite(number)) {
+					return "Enter a number.";
+				}
+				if (number < min || number > max) {
+					return "Enter a number from " + min + " to " + max + ".";
+				}
+				return null;
+			}
+		});
+		const width = await ask("Width", message.width, message.minWidth, message.maxWidth);
+		if (width === undefined) {
+			return;
+		}
+		const height = await ask("Height", message.height, message.minHeight, message.maxHeight);
+		if (height === undefined) {
+			return;
+		}
+		session.panel.webview.postMessage({
+			type: "command",
+			command: "resizeChosen",
+			nodeId: message.nodeId,
+			width: Number(width),
+			height: Number(height)
+		});
+	}
+
+	async confirmDelete(session, message) {
+		const answer = await vscode.window.showWarningMessage(message.text, { modal: true }, "Delete");
+		if (answer === "Delete") {
+			session.panel.webview.postMessage({ type: "command", command: "deleteConfirmed", nodeId: message.nodeId });
+		}
 	}
 
 	async resolveCustomTextEditor(document, panel) {
@@ -181,6 +345,28 @@ class TreeEditorProvider {
 			currentEditId: undefined,
 			queue: Promise.resolve()
 		};
+		this.sessions.add(session);
+		if (panel.active) {
+			this.activeSession = session;
+		}
+		panel.onDidChangeViewState(() => {
+			if (panel.active) {
+				this.activeSession = session;
+			} else if (this.activeSession === session) {
+				this.activeSession = undefined;
+			}
+		});
+		panel.onDidDispose(() => {
+			clearTimeout(session.validateTimer);
+			this.sessions.delete(session);
+			if (this.activeSession === session) {
+				this.activeSession = undefined;
+			}
+			// The problems stay while another editor shows the same tree
+			if (![...this.sessions].some((other) => other.document.uri.toString() === document.uri.toString())) {
+				this.diagnostics.delete(document.uri);
+			}
+		});
 
 		const postUpdate = (editId) => {
 			try {
@@ -189,6 +375,7 @@ class TreeEditorProvider {
 			} catch (error) {
 				panel.webview.postMessage({ type: "update", error: error.message });
 			}
+			this.scheduleValidate(session);
 		};
 
 		const subscriptions = [
@@ -197,8 +384,21 @@ class TreeEditorProvider {
 					postUpdate(session.currentEditId);
 				}
 			}),
+			// A new, renamed or deleted tree or task file can change the problems
+			vscode.workspace.onDidCreateFiles(() => {
+				treeNamesCache.time = 0;
+				this.scheduleValidate(session);
+			}),
+			vscode.workspace.onDidDeleteFiles(() => {
+				treeNamesCache.time = 0;
+				this.scheduleValidate(session);
+			}),
+			vscode.workspace.onDidRenameFiles(() => {
+				treeNamesCache.time = 0;
+				this.scheduleValidate(session);
+			}),
 			vscode.workspace.onDidChangeConfiguration((event) => {
-				if (event.affectsConfiguration("beetrees")) {
+				if (event.affectsConfiguration("beetrees") || event.affectsConfiguration("workbench.reduceMotion")) {
 					panel.webview.postMessage({ type: "settings", settings: getSettings() });
 				}
 			})
@@ -242,6 +442,18 @@ class TreeEditorProvider {
 				case "error":
 					vscode.window.showWarningMessage("BeeTrees: " + message.message);
 					break;
+				case "pickConnectTarget":
+					this.pickConnectTarget(session, message);
+					break;
+				case "pickNodeAction":
+					this.pickNodeAction(session, message);
+					break;
+				case "askSize":
+					this.askSize(session, message);
+					break;
+				case "confirmDelete":
+					this.confirmDelete(session, message);
+					break;
 			}
 		});
 	}
@@ -263,7 +475,7 @@ class TreeEditorProvider {
 	<title>Behavior Tree Editor</title>
 </head>
 <body>
-	<div id="viewport">
+	<div id="viewport" data-vscode-context='{"webviewSection": "canvas", "preventDefaultContextMenuItems": true}'>
 		<div id="world">
 			<svg id="lines" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 			<div id="nodes" role="tree" aria-label="Behavior tree" aria-describedby="tree-hint"></div>
@@ -277,8 +489,9 @@ class TreeEditorProvider {
 		<span id="zoom-text" data-tooltip="Zoom">1x</span>
 		<button id="tool-zoom-in" class="tool icon-only" data-tooltip="Zoom In" aria-label="Zoom In"><span class="codicon codicon-zoom-in" aria-hidden="true"></span></button>
 		<button id="tool-fit" class="tool icon-only" data-tooltip="Show the Full Tree" aria-label="Show the Full Tree"><span class="codicon codicon-screen-full" aria-hidden="true"></span></button>
+		<span id="tree-problem" hidden><span class="codicon codicon-error" aria-hidden="true"></span><span id="tree-problem-text"></span></span>
 	</div>
-	<div id="tree-hint" class="sr-only">Arrow keys move between nodes. Enter edits the fields of a node, and Escape goes back to the node. Shift and an arrow key move the node. Shift F10 opens the node actions.</div>
+	<div id="tree-hint" class="sr-only">Arrow keys move between nodes. Enter edits the fields of a node, and Escape goes back to the node. Shift and an arrow key move the node. Shift F10 opens the node actions. Alt F1 opens the accessibility help.</div>
 	<div id="trash" hidden aria-hidden="true"><span class="codicon codicon-trash"></span></div>
 	<div id="quick-add" class="popup" role="dialog" aria-labelledby="quick-add-title" hidden>
 		<div class="popup-header"><span id="quick-add-title">Add Node</span><button class="close" data-close="quick-add" data-tooltip="Close" aria-label="Close"><span class="codicon codicon-close" aria-hidden="true"></span></button></div>
@@ -301,31 +514,11 @@ class TreeEditorProvider {
 			<div id="help-blocks"></div>
 		</div>
 	</div>
-	<div id="node-menu" class="popup" role="dialog" aria-labelledby="node-menu-title" hidden>
-		<div class="popup-header"><span id="node-menu-title">Actions</span><button class="close" data-close="node-menu" data-tooltip="Close" aria-label="Close"><span class="codicon codicon-close" aria-hidden="true"></span></button></div>
-		<div class="popup-body" id="node-menu-list"></div>
-	</div>
-	<div id="size-dialog" class="popup" role="dialog" aria-modal="true" aria-labelledby="size-title" hidden>
-		<h2 id="size-title" class="dialog-title">Resize</h2>
-		<label class="field"><span>Width</span><input id="size-width" class="param-value" type="number" step="1"></label>
-		<label class="field"><span>Height</span><input id="size-height" class="param-value" type="number" step="1"></label>
-		<div class="confirm-buttons">
-			<button id="size-apply" class="button">Apply</button>
-			<button id="size-cancel" class="button secondary">Cancel</button>
-		</div>
-	</div>
-	<div id="confirm" class="popup" role="alertdialog" aria-modal="true" aria-label="Delete" aria-describedby="confirm-text" hidden>
-		<div id="confirm-text"></div>
-		<div class="confirm-buttons">
-			<button id="confirm-yes" class="button">Delete</button>
-			<button id="confirm-no" class="button secondary">Cancel</button>
-		</div>
-	</div>
 	<div id="error" role="group" aria-labelledby="error-text" hidden>
 		<div id="error-text"></div>
 		<button id="error-open-text" class="button">Open as Text</button>
 	</div>
-	<div id="toast" aria-hidden="true" hidden><span id="toast-icon" class="codicon codicon-error"></span><span id="toast-text"></span></div>
+	<div id="hint" aria-hidden="true" hidden><span class="codicon codicon-info"></span><span id="hint-text"></span></div>
 	<div id="announcer" class="sr-only" role="alert"></div>
 	<div id="status" class="sr-only" role="status"></div>
 	<div id="tooltip" role="tooltip" aria-hidden="true" hidden></div>
@@ -594,8 +787,18 @@ async function openAsText(uri) {
 }
 
 function activate(context) {
+	const diagnostics = vscode.languages.createDiagnosticCollection("beetrees");
+	context.subscriptions.push(diagnostics);
+	const provider = new TreeEditorProvider(context, diagnostics);
+	for (const command of WEBVIEW_COMMANDS) {
+		context.subscriptions.push(vscode.commands.registerCommand("beetrees." + command, (arg) => provider.runWebviewCommand(command, arg)));
+	}
 	context.subscriptions.push(
-		vscode.window.registerCustomEditorProvider(VIEW_TYPE, new TreeEditorProvider(context), {
+		vscode.commands.registerCommand("beetrees.accessibilityHelp", () => vscode.window.showInformationMessage(
+			"Behavior Tree Editor: Accessibility Help",
+			{ modal: true, detail: ACCESSIBILITY_HELP }
+		)),
+		vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, {
 			webviewOptions: { retainContextWhenHidden: true },
 			supportsMultipleEditorsPerDocument: true
 		}),

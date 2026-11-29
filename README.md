@@ -44,17 +44,18 @@ The tree name is the name of the folder and the `name` field in `default.project
 
 | Action | Mouse | Keyboard |
 | --- | --- | --- |
-| Add a node | The **Add** button | `Space`. From a focused node, the new node becomes its child. |
+| Add a node | The **Add** button, or the context menu of the canvas | `Space`. From a focused node, the new node becomes its child. |
 | Show help | The **Help** button | `H` |
 | Go to a node | Click it | `Tab` to the tree, then the arrow keys: `↓`/`↑` next or previous, `→` first child, `←` parent, `Home`/`End` |
 | Edit the fields of a node | Click a field | `Enter` on the node. `Escape` goes back to the node. |
-| Node actions (connect, disconnect, move, resize) | The `…` button below the node | `Shift+F10` |
-| Pan | Drag the background | Focus a node; the view follows the focus |
-| Zoom | Mouse wheel, or the zoom buttons | The zoom buttons in the toolbar |
-| Show the full tree | The full screen button in the toolbar | The same button |
+| Node actions (connect, disconnect, move, resize, duplicate, edit, delete) | Right-click the node, or the `…` button below the node | `Shift+F10` or the context menu key |
+| Pan | Drag the background, or scroll (mouse wheel or trackpad) | Focus a node; the view follows the focus |
+| Zoom | `Ctrl`+scroll, a trackpad pinch, or the zoom buttons | The zoom buttons (`Tab` to the toolbar) |
+| Show the full tree | The full screen button | The same button |
 | Move a node and its children | Drag the node header or the move icon, or **Move…** in the node actions | `Shift+Arrow` (`Shift+Alt+Arrow` for large steps) |
 | Resize a node | Drag the bottom-right corner, or **Resize…** in the node actions | **Resize…** in the node actions |
-| Connect two nodes | Drag from the bottom circle onto another node, or **Connect to…** in the node actions | **Connect to…** in the node actions |
+| Connect two nodes | Drag from the bottom circle onto another node, or **Connect To...** in the node actions | **Connect To...** in the node actions |
+| Add a child | Drag from the bottom circle and release on empty canvas, then select the node type | `Space` on the focused node |
 | Change the order of children | Move the children horizontally, or type a value in **Index** | Type a value in **Index** |
 | Delete a node | The trash button below the node, or drag the node onto the trash | `F` or `Delete` on the focused node |
 | Delete a line | Put the mouse on it and push `F` or `Delete` | **Disconnect from …** in the node actions of the child |
@@ -64,11 +65,24 @@ The tree name is the name of the folder and the `name` field in `default.project
 | Rename | Click the node title. The title of the root node renames the tree. | `Enter` on the node, then type |
 | Random weights | Type a value in the box on the line from a Random node | `Tab` to the box |
 
-When no node has focus, the keys apply to the node or line under the mouse. You can change all single keys with the `beetrees.keybinds` setting. Use `Space` for the space bar, and an empty value to turn a key off.
+When no node has focus, the keys apply to the node or line under the mouse. You can change all single keys with the `beetrees.keybinds` setting. Use `Space` for the space bar, and an empty value to turn a key off. All actions are also commands with the prefix **BeeTrees** in the Command Palette. You can give them keys in the Keyboard Shortcuts editor.
+
+### Problems
+
+The editor finds problems that break a tree when it runs, and shows them on the nodes and in the VS Code **Problems** panel:
+
+- The tree has no root, or the root has no child.
+- A Sequence, Selector or Random node has no child. A While node does not have 2 children. An Invert, Succeed, Fail or Repeat node does not have 1 child.
+- A Tree node has no TreeID, or there is no tree with that name in the workspace.
+- A Blackboard Query has no Key.
+- A task file does not exist.
+- The root does not reach a node, so the node never runs.
+
+Put the mouse on the warning icon of a node to read the problem.
 
 ### Accessibility
 
-The editor follows the VS Code theme, including high contrast themes. Screen readers read the nodes as a tree, with the level and the position of each node. All mouse operations also have a keyboard method and a method without a drag. You can also edit the tree as JSON with **Open as text**.
+The editor follows the VS Code theme, including high contrast themes and the Windows high contrast mode. Screen readers read the nodes as a tree, with the level, the position and the number of children of each node. All mouse operations also have a keyboard method and a method without a drag. Lists, inputs, confirmations and messages use the VS Code quick pick, input box, dialogs and notifications. Push `Alt+F1` in the editor for the accessibility help. You can also edit the tree as JSON with **Open as text**.
 
 ### Settings
 
@@ -76,6 +90,7 @@ The editor follows the VS Code theme, including high contrast themes. Screen rea
 | --- | --- | --- |
 | `beetrees.referenceViewport` | `{ "width": 1600, "height": 900 }` | Node positions in the tree file are fractions of a workspace that is 20 times this size. A larger size puts more space between the nodes. |
 | `beetrees.keybinds` | `F`, `G`, `J`, `K`, `Space`, `H` | Keys for delete, duplicate, linked duplicate, edit, add node, and help. An empty value turns a key off. |
+| `beetrees.mouseWheel` | `pan` | `pan`: scroll pans, and `Ctrl`+scroll or a pinch zooms. `zoom`: scroll zooms, as in the Studio plugin. |
 | `beetrees.taskFileExtension` | `.luau` | File extension of new task files. |
 | `beetrees.openTaskBeside` | `true` | Open task files next to the tree editor. |
 

@@ -1,0 +1,101 @@
+/*
+	BeeTrees - Behavior tree editor for Visual Studio Code
+	Copyright (C) 2026 BeeTrees contributors
+	Licensed under the GNU General Public License, version 3. See LICENSE.
+*/
+
+"use strict";
+
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const format = require("../src/treeFormat");
+const { validateTree } = require("../src/validate");
+
+const example = fs.readFileSync(path.join(__dirname, "..", "examples", "src", "trees", "Guard", "default.project.json"), "utf8");
+
+function load() {
+	return format.parseTree(example);
+}
+
+function node(tree, name) {
+	return tree.nodes.find((item) => item.name === name);
+}
+
+function messages(problems) {
+	return problems.map((problem) => problem.message);
+}
+
+// The example tree has no problems
+{
+	const problems = validateTree(load(), { treeNames: new Set(["Guard"]), missingTaskFiles: new Set() });
+	assert.deepStrictEqual(problems, []);
+}
+
+// A Selector without children, and the nodes that the root then can not reach
+{
+	const tree = load();
+	const selector = node(tree, "Node2");
+	selector.outputs = [];
+	const problems = validateTree(tree);
+	assert.ok(messages(problems).includes("A Selector node needs at least 1 child. It has none."));
+	const unreached = problems.filter((problem) => problem.message.startsWith("The root does not reach"));
+	assert.deepStrictEqual(unreached.map((problem) => node(tree, "Node3").id === problem.nodeId || node(tree, "Wander").id === problem.nodeId || node(tree, "Node4").id === problem.nodeId || node(tree, "Attack").id === problem.nodeId), [true, true, true, true]);
+}
+
+// No root
+{
+	const tree = load();
+	node(tree, "Root").name = "OldRoot";
+	const problems = validateTree(tree);
+	assert.strictEqual(problems[0].nodeId, null);
+	assert.strictEqual(problems[0].severity, "error");
+}
+
+// Root without a child
+{
+	const tree = load();
+	node(tree, "Root").outputs = [];
+	assert.ok(messages(validateTree(tree)).includes("The root has no child, so the tree does nothing."));
+}
+
+// While needs exactly 2 children, decorators exactly 1
+{
+	const tree = load();
+	const selector = node(tree, "Node2");
+	selector.type = "While";
+	selector.outputs = selector.outputs.slice(0, 1);
+	assert.ok(messages(validateTree(tree)).includes("A While node needs 2 children. It has 1."));
+	selector.type = "Invert";
+	selector.outputs = [];
+	assert.ok(messages(validateTree(tree)).includes("An Invert node needs 1 child. It has 0."));
+}
+
+// Blackboard Query without a key
+{
+	const tree = load();
+	node(tree, "Node4").params.Key.value = "";
+	assert.ok(messages(validateTree(tree)).includes("Enter the Key that this query reads."));
+}
+
+// Tree node: empty TreeID, and a TreeID that is not in the workspace
+{
+	const tree = load();
+	const tree2 = node(tree, "Wander");
+	tree2.type = "Tree";
+	tree2.params = { TreeID: { className: "StringValue", value: "" } };
+	assert.ok(messages(validateTree(tree)).includes("Enter the TreeID of the tree that this node runs."));
+	tree2.params.TreeID.value = "Patrol";
+	assert.ok(messages(validateTree(tree, { treeNames: new Set(["Guard"]) })).includes("There is no tree with the name \"Patrol\" in the workspace."));
+	assert.ok(!messages(validateTree(tree, { treeNames: new Set(["Guard", "Patrol"]) })).some((text) => text.includes("Patrol")));
+}
+
+// Missing task file
+{
+	const tree = load();
+	const attack = node(tree, "Attack");
+	const problems = validateTree(tree, { missingTaskFiles: new Set([attack.id]) });
+	assert.ok(problems.some((problem) => problem.nodeId === attack.id && problem.severity === "error" && problem.message === "The task file \"Attack.luau\" does not exist."));
+}
+
+console.log("All validation tests passed.");

@@ -110,6 +110,7 @@ dd {
 	outline-offset: -1px;
 }
 
+/* The system setting, or the VS Code setting "workbench.reduceMotion" (class from the extension) */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	::before,
@@ -117,6 +118,13 @@ dd {
 		transition: none !important;
 		animation: none !important;
 	}
+}
+
+.reduce-motion *,
+.reduce-motion ::before,
+.reduce-motion ::after {
+	transition: none !important;
+	animation: none !important;
 }
 
 [data-category="Composite"] {
@@ -257,7 +265,7 @@ dd {
 	position: absolute;
 	transform: translate(-50%, -50%);
 	width: 44px;
-	height: 22px;
+	min-height: 22px;
 	border-radius: 11px;
 	background: var(--vscode-badge-background);
 	color: var(--vscode-badge-foreground);
@@ -295,7 +303,7 @@ dd {
 }
 
 .node:focus-visible {
-	outline: 2px solid var(--focus);
+	outline: 1px solid var(--focus);
 	outline-offset: 2px;
 }
 
@@ -336,9 +344,13 @@ dd {
 	color: var(--vscode-icon-foreground);
 }
 
+/*
+	Rows use min-height, not height, so text with more line height or letter spacing
+	makes the node taller and is not cut off (WCAG 1.4.12)
+*/
 .header {
 	position: relative;
-	height: 42px;
+	min-height: 42px;
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -397,13 +409,11 @@ dd {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	overflow: hidden;
-	max-height: calc(100% - 42px);
 }
 
 .param {
 	flex: none;
-	height: 24px;
+	min-height: 24px;
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -420,7 +430,7 @@ dd {
 .param-value {
 	flex: 1;
 	min-width: 0;
-	height: 22px;
+	min-height: 22px;
 	padding: 0 6px;
 	border: 1px solid var(--vscode-input-border, transparent);
 	border-radius: 2px;
@@ -534,22 +544,19 @@ dd {
 
 .comment-title {
 	position: relative;
-	height: 26px;
-	line-height: 26px;
-	padding: 0 10px;
+	min-height: 26px;
+	padding: 5px 10px 4px;
+	line-height: 1.4;
 	font-size: 12px;
 	font-weight: 600;
 	color: var(--muted);
 	cursor: move;
 }
 
+/* The height comes from the script: the size of the comment, or more when the text needs it */
 .comment-body {
-	position: absolute;
-	left: 10px;
-	right: 10px;
-	top: 26px;
-	bottom: 12px;
-	overflow: hidden;
+	position: relative;
+	margin: 0 10px 12px;
 }
 
 .comment-text {
@@ -561,8 +568,8 @@ dd {
 }
 
 .comment-box {
+	display: block;
 	width: 100%;
-	height: 100%;
 	resize: none;
 	border: 1px solid var(--focus);
 	outline: none;
@@ -586,6 +593,7 @@ dd {
 	left: 8px;
 	top: 8px;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
 	z-index: 10;
@@ -601,7 +609,7 @@ dd {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	height: 24px;
+	min-height: 24px;
 	padding: 0 8px 0 6px;
 	border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
 	border-radius: 2px;
@@ -626,10 +634,56 @@ dd {
 	color: var(--vscode-button-foreground);
 }
 
+/* The zoom level also has an opaque background, so it stays readable over nodes */
 #zoom-text {
-	margin-left: 4px;
+	min-width: 32px;
+	padding: 2px 6px;
+	border-radius: 2px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
 	color: var(--muted);
+	text-align: center;
 	font-variant-numeric: tabular-nums;
+}
+
+/* A problem of the full tree, for example "no root" */
+#tree-problem {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 24px;
+	padding: 2px 8px;
+	border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+	border-radius: 2px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	color: var(--widget-fg);
+}
+
+#tree-problem .codicon {
+	color: var(--vscode-editorError-foreground, var(--vscode-errorForeground));
+}
+
+/* ---------------------------------------------------------------- Problems */
+
+.problem-icon {
+	flex: none;
+	margin-left: auto;
+	cursor: help;
+}
+
+.node.problem-warning .problem-icon {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.node.problem-error .problem-icon {
+	color: var(--vscode-editorError-foreground, var(--vscode-errorForeground));
+}
+
+.node.problem-warning .node-bg {
+	box-shadow: 0 0 0 1px var(--vscode-editorWarning-foreground), var(--widget-shadow);
+}
+
+.node.problem-error .node-bg {
+	box-shadow: 0 0 0 1px var(--vscode-editorError-foreground, var(--vscode-errorForeground)), var(--widget-shadow);
 }
 
 /* ---------------------------------------------------------------- Trash */
@@ -696,42 +750,6 @@ dd {
 	width: 200px;
 }
 
-#node-menu {
-	width: 240px;
-}
-
-.menu-empty {
-	padding: 4px 6px;
-	color: var(--muted);
-}
-
-#size-dialog {
-	width: 240px;
-	padding: 12px;
-}
-
-.dialog-title {
-	margin-bottom: 8px;
-	font-size: inherit;
-	font-weight: 600;
-}
-
-.field {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-bottom: 8px;
-}
-
-.field span {
-	min-width: 48px;
-	color: var(--muted);
-}
-
-.field input {
-	text-align: left;
-}
-
 .popup-header {
 	display: flex;
 	align-items: center;
@@ -750,7 +768,7 @@ dd {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 24px;
+	min-height: 24px;
 	padding: 0 6px;
 	border: none;
 	border-radius: 3px;
@@ -849,7 +867,7 @@ dd {
 	gap: 8px;
 	align-items: center;
 	justify-content: space-between;
-	height: 26px;
+	min-height: 26px;
 }
 
 /* Looks like the keybinding labels of VS Code */
@@ -900,21 +918,6 @@ dd {
 	user-select: text;
 }
 
-#confirm {
-	width: 280px;
-	padding: 12px;
-}
-
-#confirm-text {
-	margin-bottom: 12px;
-}
-
-.confirm-buttons {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-}
-
 #error {
 	position: absolute;
 	left: 50%;
@@ -936,8 +939,8 @@ dd {
 	user-select: text;
 }
 
-/* Looks like a VS Code error notification */
-#toast {
+/* A hint that stays until its action ends, for example "Move..." */
+#hint {
 	position: absolute;
 	left: 50%;
 	top: 12px;
@@ -956,12 +959,8 @@ dd {
 	pointer-events: none;
 }
 
-#toast .codicon {
+#hint .codicon {
 	flex: none;
-	color: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground));
-}
-
-#toast[data-kind="info"] .codicon {
 	color: var(--vscode-notificationsInfoIcon-foreground, var(--focus));
 }
 
@@ -980,4 +979,66 @@ dd {
 	line-height: 1.4;
 	white-space: normal;
 	user-select: text;
+}
+
+/*
+	Windows high contrast mode (forced colors). The browser replaces most colors with system colors.
+	These rules keep the canvas readable: no grid, and lines, ports and borders in system colors.
+*/
+@media (forced-colors: active) {
+	#viewport {
+		background-image: none !important;
+	}
+
+	.node-bg,
+	.options,
+	.popup,
+	.tool,
+	#hint,
+	#tooltip {
+		border: 1px solid CanvasText;
+	}
+
+	.node[data-category="Comment"] .node-bg {
+		border-style: dashed;
+	}
+
+	.line-stroke {
+		stroke: CanvasText;
+	}
+
+	.line-arrow {
+		fill: CanvasText;
+	}
+
+	.line:hover .line-stroke {
+		stroke: Highlight;
+	}
+
+	.line:hover .line-arrow {
+		fill: Highlight;
+	}
+
+	.port {
+		forced-color-adjust: none;
+		background: ButtonText;
+		border-color: Canvas;
+	}
+
+	.size-dragger {
+		forced-color-adjust: none;
+		background-image: linear-gradient(135deg, transparent 50%, CanvasText 50%);
+	}
+
+	.node:focus-visible,
+	:focus-visible {
+		outline-color: Highlight;
+	}
+
+	.option:hover,
+	.close:hover,
+	.tool:hover,
+	.quick-item:hover {
+		outline: 1px solid Highlight;
+	}
 }
