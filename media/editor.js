@@ -20,6 +20,9 @@
 	const els = {
 		viewport: document.getElementById("viewport"),
 		world: document.getElementById("world"),
+		gridPattern: document.getElementById("grid-major"),
+		gridH: document.querySelectorAll("#grid .grid-h"),
+		gridV: document.querySelectorAll("#grid .grid-v"),
 		lines: document.getElementById("lines"),
 		nodes: document.getElementById("nodes"),
 		weights: document.getElementById("weights"),
@@ -214,8 +217,16 @@
 		const tl = topLeft();
 		const z = camera.zoom;
 		els.world.style.transform = "translate(" + tl.x + "px, " + tl.y + "px) scale(" + z + ")";
-		els.viewport.style.backgroundSize = (72 * z) + "px " + (72 * z) + "px, " + (72 * z) + "px " + (72 * z) + "px, " + (12 * z) + "px " + (12 * z) + "px, " + (12 * z) + "px " + (12 * z) + "px";
-		els.viewport.style.backgroundPosition = tl.x + "px " + tl.y + "px";
+		// The grid is an SVG pattern with one transform, so the major and minor lines always line up.
+		// The lines are 1/zoom wide in grid units, so they stay 1 pixel wide on the screen.
+		els.gridPattern.setAttribute("patternTransform", "translate(" + tl.x + " " + tl.y + ") scale(" + z + ")");
+		const line = String(1 / z);
+		for (const rect of els.gridH) {
+			rect.setAttribute("height", line);
+		}
+		for (const rect of els.gridV) {
+			rect.setAttribute("width", line);
+		}
 		els.zoomText.textContent = (Math.floor(z * 10) / 10) + "x";
 	}
 

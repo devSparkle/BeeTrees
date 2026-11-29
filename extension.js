@@ -458,6 +458,20 @@ class TreeEditorProvider {
 </head>
 <body>
 	<div id="viewport" data-vscode-context='{"webviewSection": "canvas", "preventDefaultContextMenuItems": true}'>
+		<svg id="grid" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+			<defs>
+				<pattern id="grid-minor" width="12" height="12" patternUnits="userSpaceOnUse">
+					<rect class="grid-minor grid-h" width="12" height="1"></rect>
+					<rect class="grid-minor grid-v" width="1" height="12"></rect>
+				</pattern>
+				<pattern id="grid-major" width="72" height="72" patternUnits="userSpaceOnUse">
+					<rect width="72" height="72" fill="url(#grid-minor)"></rect>
+					<rect class="grid-major grid-h" width="72" height="1"></rect>
+					<rect class="grid-major grid-v" width="1" height="72"></rect>
+				</pattern>
+			</defs>
+			<rect width="100%" height="100%" fill="url(#grid-major)"></rect>
+		</svg>
 		<div id="world">
 			<svg id="lines" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 			<div id="nodes" role="tree" aria-label="Behavior tree" aria-describedby="tree-hint"></div>

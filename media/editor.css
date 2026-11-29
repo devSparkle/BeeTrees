@@ -179,12 +179,23 @@ dd {
 	inset: 0;
 	overflow: hidden;
 	background-color: var(--bg);
-	background-image:
-		linear-gradient(var(--grid-major) 1px, transparent 1px),
-		linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
-		linear-gradient(var(--grid-minor) 1px, transparent 1px),
-		linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
 	cursor: default;
+}
+
+#grid {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.grid-minor {
+	fill: var(--grid-minor);
+}
+
+.grid-major {
+	fill: var(--grid-major);
 }
 
 #viewport.panning {
@@ -979,8 +990,8 @@ dd {
 	These rules keep the canvas readable: no grid, and lines, ports and borders in system colors.
 */
 @media (forced-colors: active) {
-	#viewport {
-		background-image: none !important;
+	#grid {
+		display: none;
 	}
 
 	.node-bg,
