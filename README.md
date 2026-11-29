@@ -42,31 +42,40 @@ The tree name is the name of the folder and the `name` field in `default.project
 
 ### Controls
 
-| Action | Input |
-| --- | --- |
-| Add a node | `Space`, or the **Add** button |
-| Show help | `H`, or the **Help** button |
-| Pan | Drag the background |
-| Zoom | Mouse wheel |
-| Move a node and its children | Drag the node header or the move icon above the node |
-| Resize a node | Drag the bottom-right corner |
-| Connect two nodes | Drag from the bottom circle of a node onto another node |
-| Change the order of children | Move the children horizontally, or type a value in **Index** |
-| Delete a node or line | Put the mouse on it and push `F` (or `Delete`), or drag the node onto the trash |
-| Duplicate | `G`, or the duplicate button |
-| Linked duplicate (tasks) | `J`, or the link button |
-| Edit task / open referenced tree | `K`, or the edit button |
-| Rename | Click the node title. The title of the root node renames the tree. |
-| Random weights | Type a value in the box on the line from a Random node |
+| Action | Mouse | Keyboard |
+| --- | --- | --- |
+| Add a node | The **Add** button | `Space`. From a focused node, the new node becomes its child. |
+| Show help | The **Help** button | `H` |
+| Go to a node | Click it | `Tab` to the tree, then the arrow keys: `↓`/`↑` next or previous, `→` first child, `←` parent, `Home`/`End` |
+| Edit the fields of a node | Click a field | `Enter` on the node. `Escape` goes back to the node. |
+| Node actions (connect, disconnect, move, resize) | The `…` button below the node | `Shift+F10` |
+| Pan | Drag the background | Focus a node; the view follows the focus |
+| Zoom | Mouse wheel, or the zoom buttons | The zoom buttons in the toolbar |
+| Show the full tree | The full screen button in the toolbar | The same button |
+| Move a node and its children | Drag the node header or the move icon, or **Move…** in the node actions | `Shift+Arrow` (`Shift+Alt+Arrow` for large steps) |
+| Resize a node | Drag the bottom-right corner, or **Resize…** in the node actions | **Resize…** in the node actions |
+| Connect two nodes | Drag from the bottom circle onto another node, or **Connect to…** in the node actions | **Connect to…** in the node actions |
+| Change the order of children | Move the children horizontally, or type a value in **Index** | Type a value in **Index** |
+| Delete a node | The trash button below the node, or drag the node onto the trash | `F` or `Delete` on the focused node |
+| Delete a line | Put the mouse on it and push `F` or `Delete` | **Disconnect from …** in the node actions of the child |
+| Duplicate | The duplicate button | `G` |
+| Linked duplicate (tasks) | The link button | `J` |
+| Edit task / open referenced tree | The edit button | `K` |
+| Rename | Click the node title. The title of the root node renames the tree. | `Enter` on the node, then type |
+| Random weights | Type a value in the box on the line from a Random node | `Tab` to the box |
 
-You can change the keys with the `beetrees.keybinds` setting.
+When no node has focus, the keys apply to the node or line under the mouse. You can change all single keys with the `beetrees.keybinds` setting. Use `Space` for the space bar, and an empty value to turn a key off.
+
+### Accessibility
+
+The editor follows the VS Code theme, including high contrast themes. Screen readers read the nodes as a tree, with the level and the position of each node. All mouse operations also have a keyboard method and a method without a drag. You can also edit the tree as JSON with **Open as text**.
 
 ### Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `beetrees.referenceViewport` | `{ "width": 1600, "height": 900 }` | Node positions in the tree file are fractions of a workspace that is 20 times this size. A larger size puts more space between the nodes. |
-| `beetrees.keybinds` | `F`, `G`, `J`, `K` | Keys for delete, duplicate, linked duplicate, and edit. |
+| `beetrees.keybinds` | `F`, `G`, `J`, `K`, `Space`, `H` | Keys for delete, duplicate, linked duplicate, edit, add node, and help. An empty value turns a key off. |
 | `beetrees.taskFileExtension` | `.luau` | File extension of new task files. |
 | `beetrees.openTaskBeside` | `true` | Open task files next to the tree editor. |
 

@@ -110,7 +110,9 @@
 						"Delete": "F",
 						"Duplicate": "G",
 						"LinkedDuplicate": "J",
-						"Edit": "K"
+						"Edit": "K",
+						"AddNode": "Space",
+						"Help": "H"
 					},
 					"properties": {
 						"Delete": {
@@ -124,9 +126,15 @@
 						},
 						"Edit": {
 							"type": "string"
+						},
+						"AddNode": {
+							"type": "string"
+						},
+						"Help": {
+							"type": "string"
 						}
 					},
-					"markdownDescription": "The keys of the editor actions. The actions apply to the node (or line) under the mouse."
+					"markdownDescription": "The keys of the editor actions. The actions apply to the focused node or, when no node has focus, to the node (or line) under the mouse. Use `Space` for the space bar. An empty value turns the key off."
 				},
 				"beetrees.taskFileExtension": {
 					"type": "string",

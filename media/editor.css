@@ -190,6 +190,11 @@ dd {
 	cursor: grabbing;
 }
 
+#viewport.placing,
+#viewport.placing * {
+	cursor: crosshair !important;
+}
+
 #world {
 	position: absolute;
 	left: 0;
@@ -280,7 +285,18 @@ dd {
 .node {
 	position: absolute;
 	z-index: 1;
+	border-radius: 4px;
 	color: var(--widget-fg);
+}
+
+/* Comments stay below the nodes, so they do not cover them */
+.node.comment {
+	z-index: 0;
+}
+
+.node:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
 }
 
 .node-bg {
@@ -599,6 +615,12 @@ dd {
 	--tool-color: var(--vscode-button-secondaryHoverBackground, var(--hover));
 }
 
+.tool.icon-only {
+	width: 24px;
+	padding: 0;
+	justify-content: center;
+}
+
 #tool-add.open {
 	--tool-color: var(--vscode-button-background);
 	color: var(--vscode-button-foreground);
@@ -672,6 +694,42 @@ dd {
 
 #quick-add {
 	width: 200px;
+}
+
+#node-menu {
+	width: 240px;
+}
+
+.menu-empty {
+	padding: 4px 6px;
+	color: var(--muted);
+}
+
+#size-dialog {
+	width: 240px;
+	padding: 12px;
+}
+
+.dialog-title {
+	margin-bottom: 8px;
+	font-size: inherit;
+	font-weight: 600;
+}
+
+.field {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.field span {
+	min-width: 48px;
+	color: var(--muted);
+}
+
+.field input {
+	text-align: left;
 }
 
 .popup-header {
@@ -901,6 +959,10 @@ dd {
 #toast .codicon {
 	flex: none;
 	color: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground));
+}
+
+#toast[data-kind="info"] .codicon {
+	color: var(--vscode-notificationsInfoIcon-foreground, var(--focus));
 }
 
 /* Looks like the hovers of VS Code */

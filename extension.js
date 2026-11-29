@@ -80,7 +80,7 @@ function getSettings() {
 	const config = vscode.workspace.getConfiguration("beetrees");
 	const viewport = config.get("referenceViewport") || {};
 	const keybinds = Object.assign(
-		{ Delete: "F", Duplicate: "G", LinkedDuplicate: "J", Edit: "K" },
+		{ Delete: "F", Duplicate: "G", LinkedDuplicate: "J", Edit: "K", AddNode: "Space", Help: "H" },
 		config.get("keybinds") || {}
 	);
 	return {
@@ -265,16 +265,20 @@ class TreeEditorProvider {
 <body>
 	<div id="viewport">
 		<div id="world">
-			<svg id="lines" xmlns="http://www.w3.org/2000/svg"></svg>
-			<div id="nodes"></div>
+			<svg id="lines" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+			<div id="nodes" role="tree" aria-label="Behavior tree" aria-describedby="tree-hint"></div>
 			<div id="weights"></div>
 		</div>
 	</div>
 	<div id="toolbar">
 		<button id="tool-add" class="tool" data-tooltip="Add Node (Space)" aria-haspopup="dialog" aria-expanded="false" aria-controls="quick-add"><span class="codicon codicon-add" aria-hidden="true"></span>Add</button>
 		<button id="tool-help" class="tool" data-tooltip="Help (H)" aria-haspopup="dialog" aria-expanded="false" aria-controls="help"><span class="codicon codicon-question" aria-hidden="true"></span>Help</button>
+		<button id="tool-zoom-out" class="tool icon-only" data-tooltip="Zoom Out" aria-label="Zoom Out"><span class="codicon codicon-zoom-out" aria-hidden="true"></span></button>
 		<span id="zoom-text" data-tooltip="Zoom">1x</span>
+		<button id="tool-zoom-in" class="tool icon-only" data-tooltip="Zoom In" aria-label="Zoom In"><span class="codicon codicon-zoom-in" aria-hidden="true"></span></button>
+		<button id="tool-fit" class="tool icon-only" data-tooltip="Show the Full Tree" aria-label="Show the Full Tree"><span class="codicon codicon-screen-full" aria-hidden="true"></span></button>
 	</div>
+	<div id="tree-hint" class="sr-only">Arrow keys move between nodes. Enter edits the fields of a node, and Escape goes back to the node. Shift and an arrow key move the node. Shift F10 opens the node actions.</div>
 	<div id="trash" hidden aria-hidden="true"><span class="codicon codicon-trash"></span></div>
 	<div id="quick-add" class="popup" role="dialog" aria-labelledby="quick-add-title" hidden>
 		<div class="popup-header"><span id="quick-add-title">Add Node</span><button class="close" data-close="quick-add" data-tooltip="Close" aria-label="Close"><span class="codicon codicon-close" aria-hidden="true"></span></button></div>
@@ -297,6 +301,19 @@ class TreeEditorProvider {
 			<div id="help-blocks"></div>
 		</div>
 	</div>
+	<div id="node-menu" class="popup" role="dialog" aria-labelledby="node-menu-title" hidden>
+		<div class="popup-header"><span id="node-menu-title">Actions</span><button class="close" data-close="node-menu" data-tooltip="Close" aria-label="Close"><span class="codicon codicon-close" aria-hidden="true"></span></button></div>
+		<div class="popup-body" id="node-menu-list"></div>
+	</div>
+	<div id="size-dialog" class="popup" role="dialog" aria-modal="true" aria-labelledby="size-title" hidden>
+		<h2 id="size-title" class="dialog-title">Resize</h2>
+		<label class="field"><span>Width</span><input id="size-width" class="param-value" type="number" step="1"></label>
+		<label class="field"><span>Height</span><input id="size-height" class="param-value" type="number" step="1"></label>
+		<div class="confirm-buttons">
+			<button id="size-apply" class="button">Apply</button>
+			<button id="size-cancel" class="button secondary">Cancel</button>
+		</div>
+	</div>
 	<div id="confirm" class="popup" role="alertdialog" aria-modal="true" aria-label="Delete" aria-describedby="confirm-text" hidden>
 		<div id="confirm-text"></div>
 		<div class="confirm-buttons">
@@ -308,8 +325,9 @@ class TreeEditorProvider {
 		<div id="error-text"></div>
 		<button id="error-open-text" class="button">Open as Text</button>
 	</div>
-	<div id="toast" aria-hidden="true" hidden><span class="codicon codicon-error"></span><span id="toast-text"></span></div>
+	<div id="toast" aria-hidden="true" hidden><span id="toast-icon" class="codicon codicon-error"></span><span id="toast-text"></span></div>
 	<div id="announcer" class="sr-only" role="alert"></div>
+	<div id="status" class="sr-only" role="status"></div>
 	<div id="tooltip" role="tooltip" aria-hidden="true" hidden></div>
 	<datalist id="tree-names"></datalist>
 	<script nonce="${nonce}" src="${nodeInfo}"></script>

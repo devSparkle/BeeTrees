@@ -50,12 +50,26 @@
 		announcer: document.getElementById("announcer"),
 		tooltip: document.getElementById("tooltip"),
 		helpClose: document.querySelector("#help .close"),
+		status: document.getElementById("status"),
+		toastIcon: document.getElementById("toast-icon"),
+		toolZoomOut: document.getElementById("tool-zoom-out"),
+		toolZoomIn: document.getElementById("tool-zoom-in"),
+		toolFit: document.getElementById("tool-fit"),
+		nodeMenu: document.getElementById("node-menu"),
+		nodeMenuTitle: document.getElementById("node-menu-title"),
+		nodeMenuList: document.getElementById("node-menu-list"),
+		sizeDialog: document.getElementById("size-dialog"),
+		sizeTitle: document.getElementById("size-title"),
+		sizeWidth: document.getElementById("size-width"),
+		sizeHeight: document.getElementById("size-height"),
+		sizeApply: document.getElementById("size-apply"),
+		sizeCancel: document.getElementById("size-cancel"),
 		treeNames: document.getElementById("tree-names")
 	};
 
 	let settings = {
 		referenceViewport: { width: 1600, height: 900 },
-		keybinds: { Delete: "F", Duplicate: "G", LinkedDuplicate: "J", Edit: "K" }
+		keybinds: { Delete: "F", Duplicate: "G", LinkedDuplicate: "J", Edit: "K", AddNode: "Space", Help: "H" }
 	};
 	let tree = null;
 	let camera = { xs: 0.5, xo: 0, ys: 0.5, yo: 0, zoom: 1 };
@@ -66,6 +80,17 @@
 	let editCounter = 0;
 	let deleting = null;
 	let toastTimer = null;
+	let renderTimer = null;
+	// True after a key press, false after the mouse moves. Keyboard actions then place new nodes
+	// near the focused node, not at the mouse.
+	let keyboardMode = false;
+	// The node (or field) that gets focus after the next render
+	let pendingFocus = null;
+	// The node that is in the Tab order of the tree (roving tabindex)
+	let currentId = null;
+	// The node that moves to the next click on the canvas ("Move" in the node actions)
+	let placing = null;
+	let moveCommitTimer = null;
 
 	// ---------------------------------------------------------------
 	// Helpers
@@ -102,16 +127,31 @@
 		return target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
 	}
 
-	// Tells screen readers a message. The live region is always in the page, so the message is announced.
-	function announce(text) {
-		els.announcer.textContent = "";
+	// Ends the edit of a field: focus goes back to its node, so the arrow keys work again
+	function leaveField(field) {
+		const gui = field.closest(".node");
+		if (gui) {
+			gui.focus({ preventScroll: true });
+		} else {
+			field.blur();
+		}
+	}
+
+	// Tells screen readers a message. The live regions are always in the page, so the message is announced.
+	// Errors interrupt (role="alert"). Results of actions wait until the screen reader is silent (role="status").
+	function announce(text, polite) {
+		const region = polite ? els.status : els.announcer;
+		region.textContent = "";
 		requestAnimationFrame(() => {
-			els.announcer.textContent = text;
+			region.textContent = text;
 		});
 	}
 
-	function showToast(text) {
-		announce(text);
+	function showToast(text, kind) {
+		const isInfo = kind === "info";
+		announce(text, isInfo);
+		els.toast.dataset.kind = isInfo ? "info" : "error";
+		els.toastIcon.className = "codicon codicon-" + (isInfo ? "info" : "error");
 		els.toastText.textContent = text;
 		els.toast.hidden = false;
 		clearTimeout(toastTimer);
@@ -448,6 +488,47 @@
 		setNodePosition(node, world.x + offsetX, world.y + offsetY);
 	}
 
+	// Puts a copy at the mouse or, after a key press, below the original. A copy from the keyboard gets focus.
+	function placeCopy(copy, original) {
+		if (keyboardMode) {
+			const p = nodePosition(original);
+			setNodePosition(copy, p.x, p.y + original.size[1] + 60);
+			pendingFocus = { id: copy.id };
+		} else {
+			placeAtMouse(copy, 0, original.size[1]);
+		}
+		announce("Added " + copy.name + ", a copy of " + original.name, true);
+	}
+
+	// Moves a node and its children
+	function moveTree(node, dx, dy) {
+		for (const item of [node, ...descendants(node)]) {
+			const p = nodePosition(item);
+			setNodePosition(item, p.x + dx, p.y + dy);
+			const gui = guiById(item.id);
+			if (gui) {
+				const moved = nodePosition(item);
+				gui.style.left = moved.x + "px";
+				gui.style.top = moved.y + "px";
+			}
+		}
+		renderLines();
+	}
+
+	// Deletes a node. After a key press, focus goes to the next node, or to the previous one.
+	function deleteNodeAndFocus(node) {
+		const items = Array.from(els.nodes.querySelectorAll(".node"));
+		const index = items.findIndex((gui) => gui.dataset.id === node.id);
+		const neighbor = items[index + 1] || items[index - 1];
+		const name = isActiveRoot(node) ? tree.name : node.name;
+		deleteNode(node);
+		if (keyboardMode && neighbor) {
+			pendingFocus = { id: neighbor.dataset.id };
+		}
+		commit();
+		announce("Deleted " + name, true);
+	}
+
 	function duplicateNode(node) {
 		if (node.link) {
 			return;
@@ -459,7 +540,7 @@
 		const world = screenToWorld(mouse.x, mouse.y);
 		const copy = createNode(node.type, params, world);
 		copy.size = node.size.slice();
-		placeAtMouse(copy, 0, node.size[1]);
+		placeCopy(copy, node);
 		commit();
 	}
 
@@ -472,7 +553,7 @@
 		copy.name = uniqueName(node.name);
 		copy.link = node.id;
 		copy.size = node.size.slice();
-		placeAtMouse(copy, 0, node.size[1]);
+		placeCopy(copy, node);
 		commit();
 	}
 
@@ -497,13 +578,119 @@
 		tree.workspaceX = [camera.xs, camera.xo];
 		tree.workspaceY = [camera.ys, camera.yo];
 		vscode.postMessage({ type: "edit", editId: editCounter, tree: tree });
-		render();
+		scheduleRender();
+	}
+
+	// The render runs after the current event. When Tab moves focus out of a changed field,
+	// the field commits first and focus then reaches its new place; the render keeps that place.
+	function scheduleRender() {
+		if (renderTimer === null) {
+			renderTimer = setTimeout(render, 0);
+		}
 	}
 
 	// ---------------------------------------------------------------
 	// Rendering
 
+	// The order of the nodes for keyboard and screen readers: the active root and its subtree first,
+	// then the other nodes without a parent, then the comments
+	function treeOrder() {
+		const result = [];
+		const seen = new Set();
+		const visit = (node, level, pos, size) => {
+			seen.add(node);
+			result.push({ node: node, level: level, pos: pos, size: size });
+			const children = node.outputs.map(getNode).filter((child) => child && !seen.has(child));
+			children.forEach((child, i) => visit(child, level + 1, i + 1, children.length));
+		};
+		const tops = tree.nodes.filter((node) => node.type !== "Comment" && !parentOf(node.id));
+		tops.sort((a, b) => (isActiveRoot(b) - isActiveRoot(a)) || nodePosition(a).x - nodePosition(b).x);
+		const top = tops.concat(tree.nodes.filter((node) => node.type === "Comment"));
+		top.forEach((node, i) => {
+			if (!seen.has(node)) {
+				visit(node, 1, i + 1, top.length);
+			}
+		});
+		for (const node of tree.nodes) {
+			if (!seen.has(node)) {
+				visit(node, 1, result.length + 1, tree.nodes.length);
+			}
+		}
+		return result;
+	}
+
+	function guiById(id) {
+		return els.nodes.querySelector(".node[data-id=\"" + id + "\"]");
+	}
+
+	// Only the current node and its fields are in the Tab order. The arrow keys move between nodes.
+	function setTabbable(gui, on) {
+		gui.tabIndex = on ? 0 : -1;
+		for (const control of gui.querySelectorAll("input, button, textarea")) {
+			control.tabIndex = on ? 0 : -1;
+		}
+	}
+
+	function captureFocus() {
+		if (pendingFocus) {
+			const focus = pendingFocus;
+			pendingFocus = null;
+			return focus;
+		}
+		const active = document.activeElement;
+		if (!active || active === document.body || !active.closest) {
+			return null;
+		}
+		const weight = active.closest(".weight");
+		if (weight) {
+			return { weight: weight.dataset.child };
+		}
+		const gui = active.closest(".node");
+		if (!gui) {
+			return null;
+		}
+		return {
+			id: gui.dataset.id,
+			field: active === gui ? null : active.dataset.field || null,
+			value: isTyping(active) ? active.value : undefined
+		};
+	}
+
+	function restoreFocus(focus) {
+		if (!focus) {
+			return;
+		}
+		let target = null;
+		if (focus.weight) {
+			const box = els.weights.querySelector(".weight[data-child=\"" + focus.weight + "\"]");
+			target = box ? box.querySelector("input") : null;
+		} else {
+			const gui = guiById(focus.id);
+			if (!gui) {
+				return;
+			}
+			target = gui;
+			if (focus.field) {
+				const field = gui.querySelector("[data-field=\"" + CSS.escape(focus.field) + "\"]");
+				if (field && !field.hidden) {
+					target = field;
+				}
+			}
+		}
+		if (!target) {
+			return;
+		}
+		target.focus({ preventScroll: true });
+		// Keep text that the user typed while an update from the file arrived
+		if (focus.value !== undefined && isTyping(target) && target.value !== focus.value) {
+			target.value = focus.value;
+		}
+	}
+
 	function render() {
+		clearTimeout(renderTimer);
+		renderTimer = null;
+		const focus = captureFocus();
 		els.nodes.textContent = "";
 		els.weights.textContent = "";
 		if (!tree) {
@@ -516,11 +703,26 @@
 		els.lines.setAttribute("width", size.x);
 		els.lines.setAttribute("height", size.y);
 
-		for (const node of tree.nodes) {
-			els.nodes.appendChild(node.type === "Comment" ? buildComment(node) : buildNode(node));
+		const order = treeOrder();
+		if (!order.some((entry) => entry.node.id === currentId)) {
+			currentId = order.length ? order[0].node.id : null;
+		}
+		for (const entry of order) {
+			const node = entry.node;
+			const gui = node.type === "Comment" ? buildComment(node) : buildNode(node);
+			gui.setAttribute("role", "treeitem");
+			gui.setAttribute("aria-level", String(entry.level));
+			gui.setAttribute("aria-posinset", String(entry.pos));
+			gui.setAttribute("aria-setsize", String(entry.size));
+			if (node.type !== "Comment" && node.outputs.length > 0) {
+				gui.setAttribute("aria-expanded", "true");
+			}
+			setTabbable(gui, node.id === currentId);
+			els.nodes.appendChild(gui);
 		}
 		renderLines();
 		applyCamera();
+		restoreFocus(focus);
 	}
 
 	function buildNode(node) {
@@ -532,7 +734,6 @@
 		const gui = el("div", "node");
 		gui.dataset.id = node.id;
 		gui.dataset.category = node.type === "Root" && !activeRoot ? "RootInactive" : nodeInfo.Type;
-		gui.setAttribute("role", "group");
 		gui.style.left = position.x + "px";
 		gui.style.top = position.y + "px";
 		gui.style.width = node.size[0] + "px";
@@ -556,12 +757,13 @@
 		title.value = activeRoot ? tree.name : node.name;
 		title.spellcheck = false;
 		title.setAttribute("aria-label", activeRoot ? "Tree name" : "Node name");
+		title.dataset.field = "title";
 		title.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
-				title.blur();
+				leaveField(title);
 			} else if (event.key === "Escape") {
 				title.value = activeRoot ? tree.name : node.name;
-				title.blur();
+				leaveField(title);
 			}
 		});
 		title.addEventListener("change", () => {
@@ -634,6 +836,7 @@
 			options.appendChild(optionButton("Linked Duplicate", "link", () => linkedDuplicateNode(node), settings.keybinds.LinkedDuplicate));
 		}
 		options.appendChild(optionButton("Delete", "trash", () => showDeletePrompt(node)));
+		options.appendChild(optionButton("More Actions", "ellipsis", () => openNodeMenu(node), "Shift+F10"));
 		gui.appendChild(options);
 
 		const sizeDragger = el("div", "size-dragger");
@@ -644,6 +847,7 @@
 	function optionButton(label, iconName, action, key) {
 		const button = el("button", "option");
 		button.dataset.tooltip = key ? label + " (" + key + ")" : label;
+		button.dataset.field = "option:" + label;
 		button.setAttribute("aria-label", label);
 		button.appendChild(icon(iconName));
 		button.addEventListener("click", (event) => {
@@ -658,14 +862,15 @@
 		row.appendChild(el("span", "param-key", "Index"));
 		const input = el("input", "param-value");
 		input.setAttribute("aria-label", "Index");
+		input.dataset.field = "index";
 		const current = String(parent.outputs.indexOf(node.id) + 1);
 		input.value = current;
 		input.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
-				input.blur();
+				leaveField(input);
 			} else if (event.key === "Escape") {
 				input.value = current;
-				input.blur();
+				leaveField(input);
 			}
 		});
 		input.addEventListener("change", () => {
@@ -693,6 +898,7 @@
 			button.setAttribute("role", "checkbox");
 			button.setAttribute("aria-checked", String(parameter.value));
 			button.setAttribute("aria-label", labelText);
+			button.dataset.field = "param:" + key;
 			if (parameter.value && !paramInfo.TrueText) {
 				button.appendChild(icon("check"));
 			}
@@ -708,6 +914,7 @@
 		input.spellcheck = false;
 		input.placeholder = paramInfo.Placeholder || "";
 		input.setAttribute("aria-label", labelText);
+		input.dataset.field = "param:" + key;
 		const display = () => {
 			const result = paramInfo.Input ? paramInfo.Input(parameter.value) : null;
 			return result && result[1] !== undefined ? result[1] : String(parameter.value);
@@ -719,10 +926,10 @@
 		}
 		input.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
-				input.blur();
+				leaveField(input);
 			} else if (event.key === "Escape") {
 				input.value = display();
-				input.blur();
+				leaveField(input);
 			}
 		});
 		input.addEventListener("change", () => {
@@ -745,7 +952,6 @@
 		const gui = el("div", "node comment");
 		gui.dataset.id = node.id;
 		gui.dataset.category = "Comment";
-		gui.setAttribute("role", "group");
 		gui.setAttribute("aria-label", node.name + ", Comment");
 		gui.style.left = position.x + "px";
 		gui.style.top = position.y + "px";
@@ -775,6 +981,7 @@
 		box.hidden = true;
 		box.spellcheck = false;
 		box.setAttribute("aria-label", "Comment text");
+		box.dataset.field = "comment";
 		box.style.textAlign = centered ? "center" : "left";
 		box.addEventListener("blur", () => {
 			box.hidden = true;
@@ -787,7 +994,7 @@
 		box.addEventListener("keydown", (event) => {
 			if (event.key === "Escape") {
 				box.value = text;
-				box.blur();
+				leaveField(box);
 			}
 		});
 		body.appendChild(box);
@@ -812,6 +1019,7 @@
 			commit();
 		}));
 		options.appendChild(optionButton("Delete", "trash", () => showDeletePrompt(node)));
+		options.appendChild(optionButton("More Actions", "ellipsis", () => openNodeMenu(node), "Shift+F10"));
 		gui.appendChild(options);
 
 		gui.appendChild(el("div", "size-dragger"));
@@ -1037,11 +1245,17 @@
 		const height = els.quickAdd.offsetHeight;
 		let x = mouse.x;
 		let y = mouse.y;
+		const active = document.activeElement;
 		if (fromToolbar) {
 			const rect = els.toolAdd.getBoundingClientRect();
 			x = rect.left;
 			y = rect.bottom + 6;
 		} else {
+			if (keyboardMode && active && active.classList.contains("node")) {
+				const rect = active.getBoundingClientRect();
+				x = rect.left;
+				y = rect.bottom + 8;
+			}
 			if (y + height > view.y) {
 				y = view.y - height;
 			}
@@ -1072,22 +1286,51 @@
 			item.dataset.tooltip = nodeInfo.Description;
 			item.dataset.tooltipSide = "right";
 			item.setAttribute("aria-description", nodeInfo.Description);
-			item.addEventListener("click", () => {
+			item.addEventListener("click", (event) => {
 				if (!tree) {
 					return;
 				}
+				const opener = openers.get(els.quickAdd);
+				const fromNode = opener && opener.classList.contains("node") ? getNode(opener.dataset.id) : null;
 				closePopups();
-				const world = screenToWorld(mouse.x, mouse.y);
-				createNode(nodeInfo.Name, null, world);
+				// A click from the keyboard has no mouse position (detail is 0)
+				const fromKeyboard = event.detail === 0;
+				let at;
+				if (fromKeyboard && fromNode) {
+					const p = nodePosition(fromNode);
+					at = { x: p.x, y: p.y + fromNode.size[1] + 80 };
+				} else if (fromKeyboard) {
+					const view = viewSize();
+					at = screenToWorld(view.x / 2, view.y / 2);
+				} else {
+					at = screenToWorld(mouse.x, mouse.y);
+				}
+				const created = createNode(nodeInfo.Name, null, at);
+				let text = "Added " + created.name;
+				// From a focused node, the new node becomes its child, if the node has a free output
+				if (fromKeyboard && fromNode) {
+					const max = info(fromNode).MaxOutputs;
+					if ((max === undefined || fromNode.outputs.length < max) && connect(fromNode, created)) {
+						text += " as a child of " + fromNode.name;
+					}
+				}
+				if (fromKeyboard) {
+					pendingFocus = { id: created.id };
+				}
 				commit();
+				announce(text, true);
 			});
 			els.quickAddList.appendChild(item);
 		}
 	}
 
-	// Arrow keys move between the items of the Add Node list, as in a VS Code list
-	els.quickAddList.addEventListener("keydown", (event) => {
-		const items = Array.from(els.quickAddList.querySelectorAll("button"));
+	// Arrow keys move between the items of a popup list, as in a VS Code list
+	function listNavigation(list) {
+		list.addEventListener("keydown", (event) => listKeydown(list, event));
+	}
+
+	function listKeydown(list, event) {
+		const items = Array.from(list.querySelectorAll("button"));
 		const index = items.indexOf(document.activeElement);
 		let next = -1;
 		if (event.key === "ArrowDown") {
@@ -1099,22 +1342,32 @@
 		} else if (event.key === "End") {
 			next = items.length - 1;
 		}
-		if (next >= 0) {
+		if (next >= 0 && items.length > 0) {
 			event.preventDefault();
 			items[next].focus({ preventScroll: true });
 		}
-	});
+	}
+
+	listNavigation(els.quickAddList);
+	listNavigation(els.nodeMenuList);
 
 	function buildHelp() {
 		els.helpBinds.textContent = "";
 		const list = el("dl", "binds");
+		const keybind = (value) => (typeof value === "string" && value !== "" ? value : "Off");
 		const binds = [
-			["Delete", settings.keybinds.Delete],
-			["Duplicate", settings.keybinds.Duplicate],
-			["Duplicate (Link)", settings.keybinds.LinkedDuplicate],
-			["Edit Task", settings.keybinds.Edit],
-			["Add Node", "Space"],
-			["Help", "H"]
+			["Delete", keybind(settings.keybinds.Delete)],
+			["Duplicate", keybind(settings.keybinds.Duplicate)],
+			["Duplicate (Link)", keybind(settings.keybinds.LinkedDuplicate)],
+			["Edit Task", keybind(settings.keybinds.Edit)],
+			["Add Node", keybind(settings.keybinds.AddNode)],
+			["Help", keybind(settings.keybinds.Help)],
+			["Next or previous node", "↓ / ↑"],
+			["First child or parent", "→ / ←"],
+			["Edit the fields of a node", "Enter"],
+			["Back to the node", "Escape"],
+			["Move a node", "Shift + Arrow"],
+			["Node actions", "Shift + F10"]
 		];
 		for (const [name, key] of binds) {
 			const row = el("div", "bind");
@@ -1125,7 +1378,7 @@
 			list.appendChild(row);
 		}
 		els.helpBinds.appendChild(list);
-		const note = el("div", "bind-note", "Change the keybinds with the \"beetrees.keybinds\" setting. Drag the background to pan. Use the mouse wheel to zoom. Drag a node onto the trash to delete it. Drag from the bottom circle of a node to the top of another node to connect them.");
+		const note = el("div", "bind-note", "Change the keybinds with the \"beetrees.keybinds\" setting. An empty value turns a key off. Mouse: drag the background to pan, and use the mouse wheel or the zoom buttons to zoom. Drag a node onto the trash, or click its trash button, to delete it. Drag from the bottom circle of a node to the top of another node to connect them, or use \"Connect to…\" in its actions. Keyboard: Tab moves to the tree. A node from Add Node becomes a child of the focused node.");
 		els.helpBinds.appendChild(note);
 
 		els.helpBlocks.textContent = "";
@@ -1161,8 +1414,11 @@
 		els.confirmText.textContent = text;
 		openPopup(els.confirm);
 		const view = viewSize();
-		els.confirm.style.left = clamp(mouse.x, 0, view.x - els.confirm.offsetWidth) + "px";
-		els.confirm.style.top = clamp(mouse.y, 0, view.y - els.confirm.offsetHeight) + "px";
+		// After a key press, the prompt goes to the center, not to the mouse
+		const x = keyboardMode ? (view.x - els.confirm.offsetWidth) / 2 : mouse.x;
+		const y = keyboardMode ? (view.y - els.confirm.offsetHeight) / 2 : mouse.y;
+		els.confirm.style.left = clamp(x, 0, view.x - els.confirm.offsetWidth) + "px";
+		els.confirm.style.top = clamp(y, 0, view.y - els.confirm.offsetHeight) + "px";
 		// Cancel gets focus, so Enter does not delete by accident
 		els.confirmNo.focus({ preventScroll: true });
 	}
@@ -1172,14 +1428,404 @@
 		closePopup(els.confirm);
 	}
 
-	// The delete prompt is modal: Tab stays on its two buttons
-	els.confirm.addEventListener("keydown", (event) => {
-		if (event.key !== "Tab") {
+	// In a modal dialog, Tab stays on the controls of the dialog
+	function trapTab(popup) {
+		popup.addEventListener("keydown", (event) => {
+			if (event.key !== "Tab") {
+				return;
+			}
+			const items = Array.from(popup.querySelectorAll("button, input"));
+			const first = items[0];
+			const last = items[items.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus({ preventScroll: true });
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus({ preventScroll: true });
+			}
+		});
+	}
+
+	trapTab(els.confirm);
+	trapTab(els.sizeDialog);
+
+	// ---------------------------------------------------------------
+	// Node actions
+	// The menu gives single click and keyboard methods for the drag operations (WCAG 2.5.7):
+	// connect, disconnect, move and resize.
+
+	function openNodeMenu(node) {
+		closePopups();
+		closePopup(els.nodeMenu);
+		const gui = guiById(node.id);
+		showNodeMenuItems(node.name + ": Actions", nodeActions(node));
+		openPopup(els.nodeMenu);
+		const view = viewSize();
+		let x = mouse.x;
+		let y = mouse.y;
+		if (keyboardMode && gui) {
+			const rect = gui.getBoundingClientRect();
+			x = rect.left;
+			y = rect.bottom + 8;
+		}
+		els.nodeMenu.style.left = clamp(x, 0, Math.max(0, view.x - els.nodeMenu.offsetWidth)) + "px";
+		els.nodeMenu.style.top = clamp(y, 0, Math.max(0, view.y - els.nodeMenu.offsetHeight)) + "px";
+		focusFirstMenuItem();
+	}
+
+	function closeNodeMenu() {
+		closePopup(els.nodeMenu);
+	}
+
+	function focusFirstMenuItem() {
+		const first = els.nodeMenuList.querySelector("button");
+		if (first) {
+			first.focus({ preventScroll: true });
+		}
+	}
+
+	function showNodeMenuItems(title, items, emptyText) {
+		els.nodeMenuTitle.textContent = title;
+		els.nodeMenuList.textContent = "";
+		for (const item of items) {
+			const button = el("button", "quick-item");
+			if (item.category) {
+				button.dataset.category = item.category;
+			}
+			const itemIcon = el("span", "quick-icon");
+			itemIcon.appendChild(icon(item.icon));
+			button.appendChild(itemIcon);
+			button.appendChild(el("span", "quick-title", item.label));
+			if (item.description) {
+				button.dataset.tooltip = item.description;
+				button.dataset.tooltipSide = "right";
+				button.setAttribute("aria-description", item.description);
+			}
+			button.addEventListener("click", item.run);
+			els.nodeMenuList.appendChild(button);
+		}
+		if (items.length === 0 && emptyText) {
+			els.nodeMenuList.appendChild(el("div", "menu-empty", emptyText));
+		}
+	}
+
+	function nodeActions(node) {
+		const actions = [];
+		if (node.type !== "Comment" && info(node).MaxOutputs !== 0) {
+			actions.push({
+				label: "Connect to…",
+				icon: "arrow-down",
+				description: "Makes another node a child of this node.",
+				run: () => showConnectTargets(node)
+			});
+		}
+		const parent = parentOf(node.id);
+		if (parent) {
+			actions.push({
+				label: "Disconnect from " + parent.name,
+				icon: "debug-disconnect",
+				run: () => {
+					closeNodeMenu();
+					disconnect(parent, node);
+					pendingFocus = { id: node.id };
+					commit();
+					announce("Disconnected " + node.name + " from " + parent.name, true);
+				}
+			});
+		}
+		actions.push({
+			label: "Move…",
+			icon: "move",
+			description: "Moves the node and its children to the next place that you click. With the keyboard, use Shift and the arrow keys.",
+			run: () => startPlacing(node)
+		});
+		actions.push({
+			label: "Resize…",
+			icon: "screen-normal",
+			run: () => openSizeDialog(node)
+		});
+		return actions;
+	}
+
+	function canConnect(from, to) {
+		const max = info(from).MaxOutputs;
+		return from !== to && max !== 0 && from.type !== "Comment" && to.type !== "Comment" && to.type !== "Root" &&
+			!from.outputs.includes(to.id) && !descendants(to).has(from);
+	}
+
+	function showConnectTargets(node) {
+		const order = treeOrder().map((entry) => entry.node);
+		const targets = order.filter((target) => canConnect(node, target));
+		const items = targets.map((target) => {
+			const targetInfo = info(target);
+			const oldParent = parentOf(target.id);
+			return {
+				label: target.name + " (" + (target.link ? "Linked Task" : target.type) + ")",
+				icon: targetInfo.Icon,
+				category: targetInfo.Type,
+				description: oldParent ? "Its connection to " + oldParent.name + " ends." : undefined,
+				run: () => {
+					closeNodeMenu();
+					if (connect(node, target)) {
+						pendingFocus = { id: node.id };
+						commit();
+						announce("Connected " + node.name + " to " + target.name, true);
+					}
+				}
+			};
+		});
+		showNodeMenuItems("Connect " + node.name + " to", items, "No node can become a child of this node.");
+		focusFirstMenuItem();
+	}
+
+	function startPlacing(node) {
+		closeNodeMenu();
+		placing = node;
+		els.viewport.classList.add("placing");
+		showToast("Click the new place of " + node.name + ". Escape cancels.", "info");
+	}
+
+	function cancelPlacing() {
+		if (!placing) {
 			return;
 		}
-		event.preventDefault();
-		const target = document.activeElement === els.confirmNo ? els.confirmYes : els.confirmNo;
-		target.focus({ preventScroll: true });
+		placing = null;
+		els.viewport.classList.remove("placing");
+		els.toast.hidden = true;
+	}
+
+	let sizeNode = null;
+	let sizeMinHeight = NODE_MIN[1];
+
+	function openSizeDialog(node) {
+		closeNodeMenu();
+		sizeNode = node;
+		const gui = guiById(node.id);
+		const max = node.type === "Comment" ? COMMENT_MAX : NODE_MAX;
+		sizeMinHeight = gui && node.type !== "Comment" ? minNodeHeight(gui) : NODE_MIN[1];
+		els.sizeTitle.textContent = "Resize " + node.name;
+		els.sizeWidth.min = String(NODE_MIN[0]);
+		els.sizeWidth.max = String(max[0]);
+		els.sizeHeight.min = String(sizeMinHeight);
+		els.sizeHeight.max = String(max[1]);
+		els.sizeWidth.value = String(Math.round(node.size[0]));
+		els.sizeHeight.value = String(Math.round(node.size[1]));
+		openPopup(els.sizeDialog);
+		const view = viewSize();
+		els.sizeDialog.style.left = Math.max(0, (view.x - els.sizeDialog.offsetWidth) / 2) + "px";
+		els.sizeDialog.style.top = Math.max(0, (view.y - els.sizeDialog.offsetHeight) / 2) + "px";
+		els.sizeWidth.focus({ preventScroll: true });
+		els.sizeWidth.select();
+	}
+
+	function closeSizeDialog() {
+		sizeNode = null;
+		closePopup(els.sizeDialog);
+	}
+
+	function applySize() {
+		const node = sizeNode;
+		if (!node || !tree.nodes.includes(node)) {
+			closeSizeDialog();
+			return;
+		}
+		const width = Number(els.sizeWidth.value);
+		const height = Number(els.sizeHeight.value);
+		if (!Number.isFinite(width) || !Number.isFinite(height) || els.sizeWidth.value === "" || els.sizeHeight.value === "") {
+			showToast("Enter a number for the width and for the height.");
+			return;
+		}
+		const max = node.type === "Comment" ? COMMENT_MAX : NODE_MAX;
+		node.size = [
+			Math.round(clamp(width, NODE_MIN[0], max[0])),
+			Math.round(clamp(height, sizeMinHeight, max[1]))
+		];
+		closeSizeDialog();
+		pendingFocus = { id: node.id };
+		commit();
+		announce("Resized " + node.name + " to " + node.size[0] + " by " + node.size[1], true);
+	}
+
+	// ---------------------------------------------------------------
+	// Camera controls
+
+	function zoomAtCenter(zoom) {
+		const view = viewSize();
+		zoomAt(view.x / 2, view.y / 2, zoom);
+	}
+
+	// Zooms and pans so that all nodes are visible
+	function fitTree() {
+		if (!tree || tree.nodes.length === 0) {
+			return;
+		}
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (const node of tree.nodes) {
+			const p = nodePosition(node);
+			minX = Math.min(minX, p.x);
+			minY = Math.min(minY, p.y - 30);
+			maxX = Math.max(maxX, p.x + node.size[0]);
+			maxY = Math.max(maxY, p.y + node.size[1] + 40);
+		}
+		const view = viewSize();
+		const width = Math.max(1, maxX - minX);
+		const height = Math.max(1, maxY - minY);
+		camera.zoom = clamp(Math.min((view.x - 64) / width, (view.y - 112) / height, 1), ZOOM_MIN, ZOOM_MAX);
+		setTopLeft(view.x / 2 - (minX + width / 2) * camera.zoom, (view.y + 48) / 2 - (minY + height / 2) * camera.zoom);
+		clampCamera();
+		applyCamera();
+	}
+
+	// Pans the canvas so that an element is fully visible, below the toolbar (WCAG 2.4.11)
+	function reveal(element) {
+		const rect = element.getBoundingClientRect();
+		const isNode = element.classList.contains("node");
+		// Include the move icon above a node and the option buttons below it
+		const top = rect.top - (isNode ? 30 * camera.zoom : 0);
+		const bottom = rect.bottom + (isNode ? 40 * camera.zoom : 0);
+		const view = viewSize();
+		const margin = 16;
+		const topMargin = 48;
+		let dx = 0;
+		let dy = 0;
+		if (rect.left < margin || rect.width > view.x - 2 * margin) {
+			dx = margin - rect.left;
+		} else if (rect.right > view.x - margin) {
+			dx = view.x - margin - rect.right;
+		}
+		if (top < topMargin || bottom - top > view.y - topMargin - margin) {
+			dy = topMargin - top;
+		} else if (bottom > view.y - margin) {
+			dy = view.y - margin - bottom;
+		}
+		if (dx !== 0 || dy !== 0) {
+			const tl = topLeft();
+			setTopLeft(tl.x + dx, tl.y + dy);
+			clampCamera();
+			applyCamera();
+		}
+	}
+
+	// The canvas moves only with the camera. Focus on a hidden field must not scroll it.
+	els.viewport.addEventListener("scroll", () => {
+		els.viewport.scrollLeft = 0;
+		els.viewport.scrollTop = 0;
+	});
+	window.addEventListener("scroll", () => window.scrollTo(0, 0));
+
+	// ---------------------------------------------------------------
+	// Keyboard navigation in the tree
+
+	window.addEventListener("keydown", (event) => {
+		if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
+			keyboardMode = true;
+		}
+	}, true);
+	window.addEventListener("pointerdown", () => {
+		keyboardMode = false;
+	}, true);
+	window.addEventListener("pointermove", (event) => {
+		if (event.movementX !== 0 || event.movementY !== 0) {
+			keyboardMode = false;
+		}
+	}, true);
+
+	function onTreeFocus(event) {
+		const gui = event.target.closest(".node");
+		if (gui && gui.dataset.id !== currentId) {
+			const old = currentId ? guiById(currentId) : null;
+			if (old) {
+				setTabbable(old, false);
+			}
+			setTabbable(gui, true);
+			currentId = gui.dataset.id;
+		}
+		if (keyboardMode) {
+			reveal(event.target.closest(".weight") || event.target);
+		}
+	}
+
+	els.nodes.addEventListener("focusin", onTreeFocus);
+	els.weights.addEventListener("focusin", onTreeFocus);
+
+	els.nodes.addEventListener("keydown", (event) => {
+		const gui = event.target.closest(".node");
+		const node = gui && tree ? getNode(gui.dataset.id) : null;
+		if (!node) {
+			return;
+		}
+		const key = event.key;
+		if (event.target !== gui) {
+			// A button in the node: Escape goes back to the node. Fields do this themselves.
+			if (key === "Escape" && !isTyping(event.target)) {
+				event.preventDefault();
+				gui.focus({ preventScroll: true });
+			}
+			return;
+		}
+		if ((key === "F10" && event.shiftKey) || key === "ContextMenu") {
+			event.preventDefault();
+			openNodeMenu(node);
+			return;
+		}
+		if (event.shiftKey && key.startsWith("Arrow") && !event.ctrlKey && !event.metaKey) {
+			event.preventDefault();
+			const step = event.altKey ? 72 : 12;
+			const dx = key === "ArrowLeft" ? -step : key === "ArrowRight" ? step : 0;
+			const dy = key === "ArrowUp" ? -step : key === "ArrowDown" ? step : 0;
+			moveTree(node, dx, dy);
+			reveal(gui);
+			clearTimeout(moveCommitTimer);
+			moveCommitTimer = setTimeout(() => {
+				if (tree && tree.nodes.includes(node)) {
+					autoSort(parentOf(node.id));
+					commit();
+				}
+			}, 500);
+			return;
+		}
+		if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+			return;
+		}
+		const items = Array.from(els.nodes.querySelectorAll(".node"));
+		const index = items.indexOf(gui);
+		let next = null;
+		if (key === "ArrowDown") {
+			next = items[index + 1];
+		} else if (key === "ArrowUp") {
+			next = items[index - 1];
+		} else if (key === "Home") {
+			next = items[0];
+		} else if (key === "End") {
+			next = items[items.length - 1];
+		} else if (key === "ArrowRight") {
+			next = node.type !== "Comment" && node.outputs.length > 0 ? guiById(node.outputs[0]) : null;
+		} else if (key === "ArrowLeft") {
+			const parent = parentOf(node.id);
+			next = parent ? guiById(parent.id) : null;
+		} else if (key === "Enter" || key === "F2") {
+			event.preventDefault();
+			if (node.type === "Comment") {
+				const edit = gui.querySelector("[data-field=\"option:Edit\"]");
+				if (edit) {
+					edit.click();
+				}
+			} else {
+				const field = gui.querySelector("input, button, textarea");
+				if (field) {
+					field.focus({ preventScroll: true });
+				}
+			}
+			return;
+		}
+		if (next) {
+			event.preventDefault();
+			next.focus({ preventScroll: true });
+		}
 	});
 
 	// ---------------------------------------------------------------
@@ -1303,11 +1949,28 @@
 			return;
 		}
 		const target = event.target;
+		if (placing && event.button === 0) {
+			// "Move" in the node actions: the node goes to the click, centered on its top edge
+			const node = placing;
+			cancelPlacing();
+			event.preventDefault();
+			if (tree.nodes.includes(node)) {
+				const world = screenToWorld(event.clientX, event.clientY);
+				const p = nodePosition(node);
+				moveTree(node, world.x - node.size[0] / 2 - p.x, world.y - p.y);
+				autoSort(parentOf(node.id));
+				pendingFocus = { id: node.id };
+				commit();
+				announce("Moved " + node.name, true);
+			}
+			return;
+		}
 		if (event.button === 1 || (event.button === 0 && !target.closest(".node") && !target.closest(".weight"))) {
 			if (document.activeElement && isTyping(document.activeElement)) {
 				document.activeElement.blur();
 			}
 			closePopups();
+			closeNodeMenu();
 			interaction = { kind: "pan", lastX: event.clientX, lastY: event.clientY };
 			els.viewport.classList.add("panning");
 			els.viewport.setPointerCapture(event.pointerId);
@@ -1495,40 +2158,57 @@
 	// ---------------------------------------------------------------
 	// Keyboard input
 
+	// A keybind from the "beetrees.keybinds" setting. "Space" is the space bar. An empty value is off (WCAG 2.1.4).
+	function matchesBind(key, bind) {
+		if (typeof bind !== "string" || bind === "") {
+			return false;
+		}
+		if (bind.toUpperCase() === "SPACE") {
+			return key === " ";
+		}
+		return key === (bind.length === 1 ? bind.toUpperCase() : bind);
+	}
+
 	window.addEventListener("keydown", (event) => {
-		if (!tree || isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
+		if (!tree || event.defaultPrevented || isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
 			return;
 		}
 		const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
 		const binds = settings.keybinds;
 
 		if (key === "Escape") {
+			if (placing) {
+				cancelPlacing();
+				announce("Move canceled", true);
+			}
 			closePopups();
 			closePopup(els.help);
 			els.toolHelp.setAttribute("aria-expanded", "false");
+			closeNodeMenu();
+			closeSizeDialog();
 			hideDeletePrompt();
 			return;
 		}
 		// Space and Enter activate a focused button; they are not shortcuts there
-		if (key === " " && event.target.closest && event.target.closest("button")) {
-			return;
-		}
-		if (key === " ") {
+		const onButton = event.target.closest && event.target.closest("button");
+		if (matchesBind(key, binds.AddNode) && !(key === " " && onButton)) {
 			event.preventDefault();
 			toggleQuickAdd(false);
 			return;
 		}
-		if (key === "H") {
+		if (matchesBind(key, binds.Help)) {
 			toggleHelp();
 			return;
 		}
 
-		const under = elementUnderMouse();
-		const node = nodeFromElement(under);
-		if (key === String(binds.Delete).toUpperCase() || key === "Delete") {
+		// The actions apply to the focused node, else to the node under the mouse
+		const active = document.activeElement;
+		const focused = active && active.classList && active.classList.contains("node") ? active : null;
+		const under = focused ? null : elementUnderMouse();
+		const node = focused ? getNode(focused.dataset.id) : nodeFromElement(under);
+		if (matchesBind(key, binds.Delete) || key === "Delete") {
 			if (node) {
-				deleteNode(node);
-				commit();
+				deleteNodeAndFocus(node);
 				return;
 			}
 			const line = under && under.closest ? under.closest(".line") : null;
@@ -1538,17 +2218,18 @@
 				if (parent && child) {
 					disconnect(parent, child);
 					commit();
+					announce("Disconnected " + child.name + " from " + parent.name, true);
 				}
 			}
-		} else if (key === String(binds.Duplicate).toUpperCase()) {
+		} else if (matchesBind(key, binds.Duplicate)) {
 			if (node) {
 				duplicateNode(node);
 			}
-		} else if (key === String(binds.LinkedDuplicate).toUpperCase()) {
+		} else if (matchesBind(key, binds.LinkedDuplicate)) {
 			if (node) {
 				linkedDuplicateNode(node);
 			}
-		} else if (key === String(binds.Edit).toUpperCase()) {
+		} else if (matchesBind(key, binds.Edit)) {
 			if (node) {
 				editNode(node);
 			}
@@ -1574,11 +2255,25 @@
 		const node = deleting;
 		hideDeletePrompt();
 		if (node && tree.nodes.includes(node)) {
-			deleteNode(node);
-			commit();
+			deleteNodeAndFocus(node);
 		}
 	});
 	els.confirmNo.addEventListener("click", hideDeletePrompt);
+	els.toolZoomOut.addEventListener("click", () => zoomAtCenter(camera.zoom - ZOOM_STEP));
+	els.toolZoomIn.addEventListener("click", () => zoomAtCenter(camera.zoom + ZOOM_STEP));
+	els.toolFit.addEventListener("click", fitTree);
+	els.sizeApply.addEventListener("click", applySize);
+	els.sizeCancel.addEventListener("click", closeSizeDialog);
+	els.sizeDialog.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			closeSizeDialog();
+		} else if (event.key === "Enter" && event.target.tagName === "INPUT") {
+			event.preventDefault();
+			applySize();
+		}
+	});
 	els.errorOpenText.addEventListener("click", () => vscode.postMessage({ type: "openAsText" }));
 
 	window.addEventListener("resize", () => {
