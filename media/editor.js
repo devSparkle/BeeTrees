@@ -1466,7 +1466,21 @@
 			list.appendChild(row);
 		}
 		els.helpBinds.appendChild(list);
-		const note = el("div", "bind-note", "Change the keybinds with the \"beetrees.keybinds\" setting. An empty value turns a key off. Mouse: drag the background or scroll to pan. Ctrl+scroll, a trackpad pinch or the zoom buttons zoom (the \"beetrees.mouseWheel\" setting can make scroll zoom). Drag a node onto the trash, or click its trash button, to delete it. Drag from the bottom circle of a node to the top of another node to connect them. Release the line on empty canvas to add a new child there. You can also use \"Connect To...\" in its context menu. Keyboard: Tab moves to the tree. A node from Add Node becomes a child of the focused node. All actions are also in the Command Palette (\"BeeTrees\"). Alt+F1 opens the accessibility help.");
+		const note = el("div", "bind-note", [
+			"Change the keybinds with the \"beetrees.keybinds\" setting. An empty value turns a key off.",
+			"Mouse:\n" +
+				"• Drag the background or scroll to pan.\n" +
+				"• Ctrl+scroll, a trackpad pinch or the zoom buttons zoom. The \"beetrees.mouseWheel\" setting can make scroll zoom.\n" +
+				"• Drag a node onto the trash, or click its trash button, to delete it.\n" +
+				"• Drag from the bottom circle of a node to the top of another node to connect them.\n" +
+				"• Release the line on empty canvas to add a new child there.\n" +
+				"• Right-click a node for its actions, for example \"Connect To...\".",
+			"Keyboard:\n" +
+				"• Tab moves to the tree.\n" +
+				"• A node from Add Node becomes a child of the focused node.\n" +
+				"• All actions are also in the Command Palette (\"BeeTrees\").\n" +
+				"• Alt+F1 opens the accessibility help."
+		].join("\n\n"));
 		els.helpBinds.appendChild(note);
 
 		els.helpBlocks.textContent = "";

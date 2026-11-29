@@ -890,8 +890,10 @@ dd {
 	text-align: center;
 }
 
+/* The note has paragraphs and lists with line breaks */
 .bind-note {
 	margin-top: 6px;
+	white-space: pre-line;
 	font-size: 12px;
 	color: var(--muted);
 	user-select: text;
