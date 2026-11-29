@@ -902,3 +902,20 @@ dd {
 	flex: none;
 	color: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground));
 }
+
+/* Looks like the hovers of VS Code */
+#tooltip {
+	position: absolute;
+	z-index: 60;
+	max-width: min(300px, calc(100% - 8px));
+	padding: 4px 8px;
+	border: 1px solid var(--vscode-editorHoverWidget-border, var(--widget-border));
+	border-radius: 3px;
+	background: var(--vscode-editorHoverWidget-background, var(--widget-bg));
+	color: var(--vscode-editorHoverWidget-foreground, var(--widget-fg));
+	box-shadow: var(--widget-shadow);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: normal;
+	user-select: text;
+}

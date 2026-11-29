@@ -48,6 +48,7 @@
 		toast: document.getElementById("toast"),
 		toastText: document.getElementById("toast-text"),
 		announcer: document.getElementById("announcer"),
+		tooltip: document.getElementById("tooltip"),
 		helpClose: document.querySelector("#help .close"),
 		treeNames: document.getElementById("tree-names")
 	};
@@ -538,7 +539,7 @@
 		gui.style.height = node.size[1] + "px";
 
 		const dragger = el("div", "dragger");
-		dragger.title = "Drag";
+		dragger.dataset.tooltip = "Drag to move the node and its children";
 		dragger.setAttribute("aria-hidden", "true");
 		dragger.appendChild(icon("move"));
 		gui.appendChild(dragger);
@@ -624,13 +625,13 @@
 		// Option buttons
 		const options = el("div", "options");
 		if (node.type === "Task" || node.type === "Tree") {
-			options.appendChild(optionButton(node.type === "Task" ? "Edit" : "Open Tree", "edit", () => editNode(node)));
+			options.appendChild(optionButton(node.type === "Task" ? "Edit" : "Open Tree", "edit", () => editNode(node), settings.keybinds.Edit));
 		}
 		if (!node.link) {
-			options.appendChild(optionButton("Duplicate", "copy", () => duplicateNode(node)));
+			options.appendChild(optionButton("Duplicate", "copy", () => duplicateNode(node), settings.keybinds.Duplicate));
 		}
 		if (node.type === "Task") {
-			options.appendChild(optionButton("Linked Duplicate", "link", () => linkedDuplicateNode(node)));
+			options.appendChild(optionButton("Linked Duplicate", "link", () => linkedDuplicateNode(node), settings.keybinds.LinkedDuplicate));
 		}
 		options.appendChild(optionButton("Delete", "trash", () => showDeletePrompt(node)));
 		gui.appendChild(options);
@@ -640,9 +641,9 @@
 		return gui;
 	}
 
-	function optionButton(label, iconName, action) {
+	function optionButton(label, iconName, action, key) {
 		const button = el("button", "option");
-		button.title = label;
+		button.dataset.tooltip = key ? label + " (" + key + ")" : label;
 		button.setAttribute("aria-label", label);
 		button.appendChild(icon(iconName));
 		button.addEventListener("click", (event) => {
@@ -752,7 +753,7 @@
 		gui.style.height = node.size[1] + "px";
 
 		const dragger = el("div", "dragger");
-		dragger.title = "Drag";
+		dragger.dataset.tooltip = "Drag to move the comment";
 		dragger.setAttribute("aria-hidden", "true");
 		dragger.appendChild(icon("move"));
 		gui.appendChild(dragger);
@@ -944,7 +945,7 @@
 	function buildWeight(child) {
 		const box = el("div", "weight");
 		box.dataset.child = child.id;
-		box.title = "Weight";
+		box.dataset.tooltip = "Weight";
 		const input = el("input");
 		input.setAttribute("aria-label", "Weight of " + child.name);
 		const current = String(typeof child.weight === "number" ? child.weight : 1);
@@ -1067,6 +1068,10 @@
 			itemIcon.appendChild(icon(nodeInfo.Icon));
 			item.appendChild(itemIcon);
 			item.appendChild(el("span", "quick-title", nodeInfo.Name));
+			// The description from Help shows in the tooltip, and screen readers read it
+			item.dataset.tooltip = nodeInfo.Description;
+			item.dataset.tooltipSide = "right";
+			item.setAttribute("aria-description", nodeInfo.Description);
 			item.addEventListener("click", () => {
 				if (!tree) {
 					return;
@@ -1176,6 +1181,102 @@
 		const target = document.activeElement === els.confirmNo ? els.confirmYes : els.confirmNo;
 		target.focus({ preventScroll: true });
 	});
+
+	// ---------------------------------------------------------------
+	// Tooltips
+	//
+	// Native title tooltips do not always show in a webview, so the editor shows its own,
+	// as the hovers of VS Code. As WCAG 1.4.13 requires, the mouse can move onto a tooltip,
+	// Escape hides it, and it stays until the mouse or focus goes away.
+
+	const TOOLTIP_DELAY = 500;
+	const TOOLTIP_GAP = 4;
+	let tooltipTarget = null;
+	let tooltipShowTimer = null;
+	let tooltipHideTimer = null;
+
+	function showTooltip(target) {
+		clearTimeout(tooltipHideTimer);
+		tooltipTarget = target;
+		els.tooltip.textContent = target.dataset.tooltip;
+		els.tooltip.hidden = false;
+		const rect = target.getBoundingClientRect();
+		const tip = els.tooltip.getBoundingClientRect();
+		const view = viewSize();
+		let x;
+		let y;
+		if (target.dataset.tooltipSide === "right" && rect.right + TOOLTIP_GAP + tip.width <= view.x) {
+			x = rect.right + TOOLTIP_GAP;
+			y = rect.top;
+		} else {
+			x = rect.left + rect.width / 2 - tip.width / 2;
+			y = rect.bottom + TOOLTIP_GAP;
+			if (y + tip.height > view.y) {
+				y = rect.top - TOOLTIP_GAP - tip.height;
+			}
+		}
+		els.tooltip.style.left = clamp(x, TOOLTIP_GAP, Math.max(TOOLTIP_GAP, view.x - tip.width - TOOLTIP_GAP)) + "px";
+		els.tooltip.style.top = clamp(y, TOOLTIP_GAP, Math.max(TOOLTIP_GAP, view.y - tip.height - TOOLTIP_GAP)) + "px";
+	}
+
+	function hideTooltip() {
+		clearTimeout(tooltipShowTimer);
+		clearTimeout(tooltipHideTimer);
+		tooltipTarget = null;
+		els.tooltip.hidden = true;
+	}
+
+	document.addEventListener("pointerover", (event) => {
+		if (els.tooltip.contains(event.target)) {
+			// The mouse moved onto the tooltip: keep it
+			clearTimeout(tooltipHideTimer);
+			return;
+		}
+		const target = event.target.closest ? event.target.closest("[data-tooltip]") : null;
+		if (target === tooltipTarget) {
+			clearTimeout(tooltipHideTimer);
+			return;
+		}
+		clearTimeout(tooltipShowTimer);
+		if (!target || interaction) {
+			// A short delay lets the mouse move from the target onto the tooltip
+			if (tooltipTarget) {
+				clearTimeout(tooltipHideTimer);
+				tooltipHideTimer = setTimeout(hideTooltip, 150);
+			}
+			return;
+		}
+		if (tooltipTarget) {
+			// Another tooltip is open: change to the new target at once, as VS Code does
+			showTooltip(target);
+			return;
+		}
+		tooltipShowTimer = setTimeout(() => showTooltip(target), TOOLTIP_DELAY);
+	});
+
+	document.addEventListener("focusin", (event) => {
+		const target = event.target.closest ? event.target.closest("[data-tooltip]") : null;
+		if (target && target.matches(":focus-visible")) {
+			showTooltip(target);
+		} else if (tooltipTarget) {
+			hideTooltip();
+		}
+	});
+
+	document.addEventListener("focusout", (event) => {
+		if (event.target === tooltipTarget) {
+			hideTooltip();
+		}
+	});
+
+	document.addEventListener("pointerdown", hideTooltip, true);
+	document.addEventListener("wheel", hideTooltip, { capture: true, passive: true });
+
+	window.addEventListener("keydown", (event) => {
+		if (event.key === "Escape" && tooltipTarget) {
+			hideTooltip();
+		}
+	}, true);
 
 	// ---------------------------------------------------------------
 	// Mouse input

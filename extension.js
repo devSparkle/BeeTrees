@@ -271,13 +271,13 @@ class TreeEditorProvider {
 		</div>
 	</div>
 	<div id="toolbar">
-		<button id="tool-add" class="tool" title="Add Node (Space)" aria-haspopup="dialog" aria-expanded="false" aria-controls="quick-add"><span class="codicon codicon-add" aria-hidden="true"></span>Add</button>
-		<button id="tool-help" class="tool" title="Help (H)" aria-haspopup="dialog" aria-expanded="false" aria-controls="help"><span class="codicon codicon-question" aria-hidden="true"></span>Help</button>
-		<span id="zoom-text" title="Zoom">1x</span>
+		<button id="tool-add" class="tool" data-tooltip="Add Node (Space)" aria-haspopup="dialog" aria-expanded="false" aria-controls="quick-add"><span class="codicon codicon-add" aria-hidden="true"></span>Add</button>
+		<button id="tool-help" class="tool" data-tooltip="Help (H)" aria-haspopup="dialog" aria-expanded="false" aria-controls="help"><span class="codicon codicon-question" aria-hidden="true"></span>Help</button>
+		<span id="zoom-text" data-tooltip="Zoom">1x</span>
 	</div>
 	<div id="trash" hidden aria-hidden="true"><span class="codicon codicon-trash"></span></div>
 	<div id="quick-add" class="popup" role="dialog" aria-labelledby="quick-add-title" hidden>
-		<div class="popup-header"><span id="quick-add-title">Add Node</span><button class="close" data-close="quick-add" title="Close" aria-label="Close"><span class="codicon codicon-close" aria-hidden="true"></span></button></div>
+		<div class="popup-header"><span id="quick-add-title">Add Node</span><button class="close" data-close="quick-add" data-tooltip="Close" aria-label="Close"><span class="codicon codicon-close" aria-hidden="true"></span></button></div>
 		<div class="popup-body" id="quick-add-list"></div>
 	</div>
 	<div id="help" class="popup" role="dialog" aria-labelledby="help-title" hidden>
@@ -288,7 +288,7 @@ class TreeEditorProvider {
 				<div class="help-version">BeeTrees for Visual Studio Code</div>
 				<div class="help-credits">Originally built by tyridge77. Forked to heck by defaultio. BeeTrees by devSparkle.</div>
 			</div>
-			<button class="close" data-close="help" title="Close" aria-label="Close Help"><span class="codicon codicon-close" aria-hidden="true"></span></button>
+			<button class="close" data-close="help" data-tooltip="Close" aria-label="Close Help"><span class="codicon codicon-close" aria-hidden="true"></span></button>
 		</div>
 		<div id="help-content">
 			<h3 class="help-section-title">Keybinds</h3>
@@ -310,6 +310,7 @@ class TreeEditorProvider {
 	</div>
 	<div id="toast" aria-hidden="true" hidden><span class="codicon codicon-error"></span><span id="toast-text"></span></div>
 	<div id="announcer" class="sr-only" role="alert"></div>
+	<div id="tooltip" role="tooltip" aria-hidden="true" hidden></div>
 	<datalist id="tree-names"></datalist>
 	<script nonce="${nonce}" src="${nodeInfo}"></script>
 	<script nonce="${nonce}" src="${script}"></script>
