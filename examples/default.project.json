@@ -4,9 +4,9 @@
 		"$className": "DataModel",
 		"ReplicatedStorage": {
 			"BehaviorTreeCreator": {
-				"$path": "vendor/BehaviorTreeCreator.lua",
+				"$path": "BehaviorTree3/BehaviorTreeCreator.lua",
 				"BehaviorTree5": {
-					"$path": "vendor/BehaviorTree3.lua"
+					"$path": "BehaviorTree3/BehaviorTree3.lua"
 				}
 			}
 		},

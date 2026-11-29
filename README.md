@@ -76,9 +76,9 @@ Get `BehaviorTreeCreator.lua` and `BehaviorTree3.lua` from [Defaultio/BehaviorTr
 
 ```json
 "BehaviorTreeCreator": {
-  "$path": "vendor/BehaviorTreeCreator.lua",
+  "$path": "BehaviorTree3/BehaviorTreeCreator.lua",
   "BehaviorTree5": {
-    "$path": "vendor/BehaviorTree3.lua"
+    "$path": "BehaviorTree3/BehaviorTree3.lua"
   }
 }
 ```
@@ -91,7 +91,7 @@ local Tree = BehaviorTreeCreator:Create(ServerStorage.Trees.Guard)
 Tree:Run(entity)
 ```
 
-`examples/` contains a full Rojo project with a sample tree. Before you build it, put `BehaviorTreeCreator.lua` and `BehaviorTree3.lua` into `examples/vendor/`. Then run `rojo build examples/default.project.json -o Example.rbxlx`.
+`examples/` contains a full Rojo project with a sample tree. `examples/BehaviorTree3/` is a Git submodule of [Defaultio/BehaviorTree3](https://github.com/Defaultio/BehaviorTree3). Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after you clone. Then run `rojo build examples/default.project.json -o Example.rbxlx`.
 
 ## Notes
 
@@ -106,7 +106,7 @@ Tree:Run(entity)
 
 ## Development
 
-The extension has no build steps and no dependencies. Open this folder in VS Code and push `F5` to start an Extension Development Host with the example project.
+The extension has no build steps and no runtime dependencies. Open this folder in VS Code and push `F5` to start an Extension Development Host with the example project. Before it starts, the "Pull submodules" task runs `git submodule update --init` to get the runtime modules of the example project.
 
 The development scripts use [Bun](https://bun.sh).
 

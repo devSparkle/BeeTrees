@@ -1,0 +1,17 @@
+// Tasks for the development of the extension.
+// For more information, visit: https://go.microsoft.com/fwlink/?LinkId=733558
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Pull submodules",
+			"detail": "Gets the runtime modules of the example project (examples/BehaviorTree3).",
+			"type": "shell",
+			"command": "git submodule update --init",
+			"presentation": {
+				"reveal": "silent"
+			},
+			"problemMatcher": []
+		}
+	]
+}
