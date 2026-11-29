@@ -19,6 +19,9 @@
 		"behavior tree",
 		"ai"
 	],
+	"activationEvents": [
+		"workspaceContains:**/default.project.json"
+	],
 	"main": "./extension.js",
 	"scripts": {
 		"test": "bun test/treeFormat.test.js && bun test/validate.test.js",
@@ -371,6 +374,11 @@
 					"type": "boolean",
 					"default": true,
 					"description": "Open task files next to the tree editor."
+				},
+				"beetrees.openTreesInEditor": {
+					"type": "boolean",
+					"default": true,
+					"description": "Open behavior tree files in the Behavior Tree Editor. Other default.project.json files still open as text."
 				}
 			}
 		},

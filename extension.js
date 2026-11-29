@@ -419,7 +419,7 @@ class TreeEditorProvider {
 					findTreeNames().then((names) => panel.webview.postMessage({ type: "treeNames", names: names }));
 					break;
 				case "openAsText":
-					vscode.commands.executeCommand("vscode.openWith", document.uri, "default");
+					openAsText(document.uri);
 					break;
 				case "error":
 					vscode.window.showWarningMessage("BeeTrees: " + message.message);
@@ -766,8 +766,12 @@ async function openEditor(uri) {
 	} catch {
 		// Let openWith report the problem
 	}
+	textByChoice.delete(target.toString());
 	await vscode.commands.executeCommand("vscode.openWith", target, VIEW_TYPE);
 }
+
+// Tree files that the user opened as text on purpose. They stay text until VS Code closes.
+const textByChoice = new Set();
 
 async function openAsText(uri) {
 	let target = uri instanceof vscode.Uri ? uri : undefined;
@@ -778,7 +782,43 @@ async function openAsText(uri) {
 		}
 	}
 	if (target) {
+		textByChoice.add(target.toString());
 		await vscode.commands.executeCommand("vscode.openWith", target, "default");
+	}
+}
+
+/**
+ * VS Code selects custom editors only by file name, and every Rojo project is a default.project.json.
+ * So the tree editor has the "option" priority, and this opens a file in the tree editor when its
+ * text tab opens and the file is a behavior tree.
+ */
+async function openTreeTabInEditor(tab) {
+	const input = tab.input;
+	if (!(input instanceof vscode.TabInputText) || !input.uri.path.endsWith("/" + TREE_FILE) || tab.isDirty) {
+		return;
+	}
+	if (!vscode.workspace.getConfiguration("beetrees").get("openTreesInEditor", true) || textByChoice.has(input.uri.toString())) {
+		return;
+	}
+	let json;
+	try {
+		json = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(input.uri)).toString("utf8"));
+	} catch {
+		return;
+	}
+	if (!format.isTreeProject(json)) {
+		return;
+	}
+	const viewColumn = tab.group.viewColumn;
+	const wasActive = tab.isActive;
+	await vscode.commands.executeCommand("vscode.openWith", input.uri, VIEW_TYPE, { viewColumn: viewColumn, preview: tab.isPreview, preserveFocus: !wasActive });
+	// Close the text tab, if it is still there
+	for (const group of vscode.window.tabGroups.all) {
+		for (const other of group.tabs) {
+			if (other.input instanceof vscode.TabInputText && other.input.uri.toString() === input.uri.toString() && group.viewColumn === viewColumn && !other.isDirty) {
+				await vscode.window.tabGroups.close(other);
+			}
+		}
 	}
 }
 
@@ -800,7 +840,14 @@ function activate(context) {
 		}),
 		vscode.commands.registerCommand("beetrees.newTree", newTree),
 		vscode.commands.registerCommand("beetrees.openEditor", openEditor),
-		vscode.commands.registerCommand("beetrees.openAsText", openAsText)
+		vscode.commands.registerCommand("beetrees.openAsText", openAsText),
+		vscode.window.tabGroups.onDidChangeTabs((event) => {
+			for (const tab of event.opened) {
+				openTreeTabInEditor(tab).catch((error) => console.error("BeeTrees:", error));
+			}
+		}),
+		// When the file closes, the choice of text ends
+		vscode.workspace.onDidCloseTextDocument((document) => textByChoice.delete(document.uri.toString()))
 	);
 }
 

@@ -36,8 +36,8 @@ The tree name is the name of the folder and the `name` field in `default.project
 ## Usage
 
 - **Make a tree:** right-click a folder in the Explorer and select **New Behavior Tree**. You can also run **BeeTrees: New Behavior Tree** from the Command Palette.
-- **Open a tree:** right-click its `default.project.json` and select **Open in Behavior Tree Editor**. You can also use the button in the editor title bar. The editor is not the default editor for `default.project.json`, because your main Rojo project has the same file name.
-- **Open as text:** use the `{}` button in the editor title bar.
+- **Open a tree:** open its `default.project.json`. A behavior tree file opens in the tree editor. Other `default.project.json` files, such as your main Rojo project, open as text. You can also right-click the file and select **Open in Behavior Tree Editor**, or use the button in the editor title bar.
+- **Open as text:** use the `{}` button in the editor title bar. The file then stays text until you close it. To always open trees as text, set `beetrees.openTreesInEditor` to `false`.
 - **Save, undo, and redo:** these work as in a text file (`Ctrl+S`, `Ctrl+Z`, `Ctrl+Y`).
 
 ### Controls
@@ -93,6 +93,7 @@ The editor follows the VS Code theme, including high contrast themes and the Win
 | `beetrees.mouseWheel` | `pan` | `pan`: scroll pans, and `Ctrl`+scroll or a pinch zooms. `zoom`: scroll zooms, as in the Studio plugin. |
 | `beetrees.taskFileExtension` | `.luau` | File extension of new task files. |
 | `beetrees.openTaskBeside` | `true` | Open task files next to the tree editor. |
+| `beetrees.openTreesInEditor` | `true` | Open behavior tree files in the tree editor. Other `default.project.json` files still open as text. |
 
 ## Running the trees
 
