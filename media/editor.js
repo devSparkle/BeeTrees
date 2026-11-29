@@ -1473,7 +1473,12 @@
 		for (const nodeInfo of INFO.List) {
 			const block = el("div", "help-block");
 			block.dataset.category = nodeInfo.Type;
-			block.appendChild(el("h4", "help-block-title", nodeInfo.Name));
+			const blockTitle = el("h4", "help-block-title");
+			const blockIcon = el("span", "help-block-icon");
+			blockIcon.appendChild(icon(nodeInfo.Icon));
+			blockTitle.appendChild(blockIcon);
+			blockTitle.appendChild(document.createTextNode(nodeInfo.Name));
+			block.appendChild(blockTitle);
 			block.appendChild(el("div", "help-block-text", nodeInfo.Description));
 			els.helpBlocks.appendChild(block);
 		}

@@ -905,15 +905,25 @@ dd {
 }
 
 .help-block {
-	padding: 4px 8px;
+	padding: 8px 10px;
 	border-left: 3px solid var(--category);
 	border-radius: 2px;
 	background: var(--vscode-textBlockQuote-background, transparent);
 }
 
 .help-block-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 4px;
 	font-size: inherit;
 	font-weight: 600;
+}
+
+/* The same icon and color as on the node and in Add Node */
+.help-block-icon {
+	flex: none;
+	color: var(--category);
 }
 
 .help-block-text {
