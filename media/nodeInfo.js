@@ -38,6 +38,7 @@
 	}
 
 	// Icons are codicon names. See https://microsoft.github.io/vscode-codicons/
+	// A name that starts with "image-" is an image in media/icons (see .image-icon in editor.css).
 	const ICONS = {
 		Sequence: "list-ordered",
 		Selector: "question",
@@ -48,7 +49,7 @@
 		Fail: "error",
 		Repeat: "debug-rerun",
 		Task: "symbol-method",
-		"Overture Task": "package",
+		"Overture Task": "image-overture",
 		"Blackboard Query": "database",
 		Tree: "type-hierarchy",
 		Root: "debug-start",

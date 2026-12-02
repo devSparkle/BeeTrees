@@ -114,8 +114,10 @@
 	}
 
 	// Makes a codicon (the icon font of VS Code). See https://microsoft.github.io/vscode-codicons/
+	// A name that starts with "image-" is an image in media/icons, which editor.css shows as a mask
+	// in the text color, the same as a codicon.
 	function icon(name) {
-		const element = el("span", "codicon codicon-" + name);
+		const element = name.startsWith("image-") ? el("span", "image-icon " + name) : el("span", "codicon codicon-" + name);
 		element.setAttribute("aria-hidden", "true");
 		return element;
 	}

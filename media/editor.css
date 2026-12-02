@@ -352,6 +352,25 @@ dd {
 	display: block;
 }
 
+/* An icon from media/icons. The image is a mask, so the icon has the text color, the same as a codicon. */
+.image-icon {
+	display: block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-size: contain;
+	mask-size: contain;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+}
+
+.image-overture {
+	-webkit-mask-image: url("icons/overture.svg");
+	mask-image: url("icons/overture.svg");
+}
+
 .dragger {
 	position: absolute;
 	left: 0;
