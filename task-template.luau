@@ -17,7 +17,7 @@ function task.start(obj)
 		Beware: if task is resumed after calling running(), start is not called.
 	--]]
 
-	local Blackboard = obj.Blackboard
+	const Blackboard = obj.Blackboard
 
 end
 
@@ -28,7 +28,7 @@ function task.finish(obj, status)
 		things, after you run the task.
 	--]]
 
-	local Blackboard = obj.Blackboard
+	const Blackboard = obj.Blackboard
 
 end
 
@@ -42,7 +42,7 @@ function task.run(obj)
 			RUNNING - The task is still running and will be called directly from parent node
 	--]]
 
-	local Blackboard = obj.Blackboard
+	const Blackboard = obj.Blackboard
 
 	return SUCCESS
 end
