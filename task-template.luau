@@ -1,6 +1,6 @@
-local task = {}
+const task = {}
 
-local SUCCESS,FAIL,RUNNING = 1,2,3
+const SUCCESS, FAIL, RUNNING = 1,2,3
 
 -- Any arguments passed into Tree:run(obj) can be received after the first parameter, obj
 -- Example: Tree:run(obj,deltaTime) - > task.start(obj, deltaTime), task.run(obj, deltaTime), task.finish(obj, status, deltaTime)
@@ -20,6 +20,7 @@ function task.start(obj)
 	local Blackboard = obj.Blackboard
 
 end
+
 function task.finish(obj, status)
 	--[[
 		(optional) this function is called directly after the run method
@@ -30,6 +31,7 @@ function task.finish(obj, status)
 	local Blackboard = obj.Blackboard
 
 end
+
 function task.run(obj)
 	--[[
 		This is the meat of your task. The run method does everything you want it to do.
@@ -44,4 +46,5 @@ function task.run(obj)
 
 	return SUCCESS
 end
+
 return task
