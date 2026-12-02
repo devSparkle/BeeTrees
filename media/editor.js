@@ -345,6 +345,7 @@
 			task: undefined,
 			attributes: {},
 			folderExtra: {},
+			paramsExtra: {},
 			extra: {}
 		};
 		const infos = nodeInfo.Parameters || {};
@@ -524,6 +525,14 @@
 		}
 		const world = screenToWorld(mouse.x, mouse.y);
 		const copy = createNode(node.type, params, world);
+		// Parameters without a plain value, for example the "Source" of an External Task
+		copy.paramsExtra = JSON.parse(JSON.stringify(node.paramsExtra || {}));
+		for (const key of Object.keys(copy.paramsExtra)) {
+			const parameter = copy.paramsExtra[key];
+			if (parameter && parameter.$attributes) {
+				delete parameter.$attributes.Rojo_Id;
+			}
+		}
 		copy.size = node.size.slice();
 		placeCopy(copy, node);
 		commit();

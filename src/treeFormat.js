@@ -196,6 +196,7 @@ function parseTree(text) {
 			task: undefined,
 			attributes: attributes,
 			folderExtra: {},
+			paramsExtra: {},
 			extra: {}
 		};
 
@@ -216,11 +217,19 @@ function parseTree(text) {
 		outputs.sort((a, b) => a.order - b.order);
 		rawOutputs.set(node, outputs.map((output) => output.target));
 
-		// Parameters
+		// Parameters. A parameter without a plain value, for example the ObjectValue "Source"
+		// of an External Task, is kept as it is in paramsExtra, so that a save does not remove it.
 		if (isObject(folder.Parameters)) {
 			for (const key of Object.keys(folder.Parameters)) {
 				const parameter = folder.Parameters[key];
-				if (key.startsWith("$") || !isObject(parameter)) {
+				if (key === "$className") {
+					continue;
+				}
+				if (key.startsWith("$")) {
+					node.paramsExtra[key] = parameter;
+					continue;
+				}
+				if (!isObject(parameter)) {
 					continue;
 				}
 				const value = readValue(parameter);
@@ -229,6 +238,7 @@ function parseTree(text) {
 					continue;
 				}
 				if (value === undefined) {
+					node.paramsExtra[key] = parameter;
 					continue;
 				}
 				node.params[key] = {
@@ -366,11 +376,22 @@ function serializeNode(node, index, key) {
 		folder.Outputs[String(i + 1)] = objectValueInstance(target);
 	});
 
+	const paramsExtra = node.paramsExtra || {};
 	folder.Parameters = { $className: "Folder" };
+	for (const key of Object.keys(paramsExtra)) {
+		if (key.startsWith("$")) {
+			folder.Parameters[key] = paramsExtra[key];
+		}
+	}
 	folder.Parameters.Index = valueInstance("IntValue", index);
 	for (const key of Object.keys(node.params)) {
 		const parameter = node.params[key];
 		folder.Parameters[key] = valueInstance(parameter.className || inferClassName(parameter.value), parameter.value);
+	}
+	for (const key of Object.keys(paramsExtra)) {
+		if (folder.Parameters[key] === undefined) {
+			folder.Parameters[key] = paramsExtra[key];
+		}
 	}
 
 	if (typeof node.weight === "number") {
@@ -467,6 +488,7 @@ function createTree(name) {
 				task: undefined,
 				attributes: {},
 				folderExtra: {},
+				paramsExtra: {},
 				extra: {}
 			}
 		]

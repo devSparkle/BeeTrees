@@ -123,3 +123,27 @@ test("Node names do not have to be unique: the folder key is unique, and an attr
 	const text = format.serializeTree(parsed, json);
 	assert.strictEqual(format.serializeTree(format.parseTree(text), JSON.parse(text)), text);
 });
+
+test("Parameters without a plain value, such as the Source of an External Task, stay after a save", () => {
+	const tree = format.createTree("External");
+	tree.nodes.push({ id: "bt-ext", name: "Attack", type: "External Task", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} });
+	const json = JSON.parse(format.serializeTree(tree));
+	const source = { $className: "ObjectValue", $attributes: { Rojo_Target_Value: "bt-module" } };
+	json.tree.Nodes.Attack.Parameters.Source = source;
+	json.tree.Nodes.Attack.Parameters.$attributes = { Custom: true };
+	const text = JSON.stringify(json);
+
+	// An edit in the editor: the webview changes a normal parameter and sends the tree back
+	const parsed = format.parseTree(text);
+	const node = parsed.nodes.find((n) => n.id === "bt-ext");
+	assert.strictEqual(node.params.Source, undefined, "The reference is not shown as a normal parameter");
+	node.params.Extra = { className: "StringValue", value: "x" };
+	const saved = JSON.parse(format.serializeTree(JSON.parse(JSON.stringify(parsed)), json)).tree.Nodes.Attack.Parameters;
+	assert.deepStrictEqual(saved.Source, source);
+	assert.deepStrictEqual(saved.$attributes, { Custom: true });
+	assert.strictEqual(saved.Extra.$properties.Value, "x");
+
+	// Nodes from an older webview, without paramsExtra, still save
+	delete node.paramsExtra;
+	assert.doesNotThrow(() => format.serializeTree(parsed, json));
+});
