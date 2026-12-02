@@ -6,6 +6,7 @@ const vscode = require("vscode");
 const format = require("./src/treeFormat");
 const { validateTree } = require("./src/validate");
 const { taskPathEdits } = require("./src/taskPaths");
+const libraries = require("./src/libraries");
 
 const VIEW_TYPE = "beetrees.treeEditor";
 const TREE_FILE = "default.project.json";
@@ -133,6 +134,40 @@ async function countTreeNames() {
 async function findTreeNames() {
 	return Array.from((await countTreeNames()).keys()).sort();
 }
+
+async function readJson(uri) {
+	try {
+		return JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8"));
+	} catch {
+		return undefined;
+	}
+}
+
+// The names of the Overture libraries in the workspace (see src/libraries.js)
+async function findLibraryNames() {
+	const names = new Set();
+	const exclude = "**/node_modules/**";
+	const [metaFiles, projectFiles] = await Promise.all([
+		vscode.workspace.findFiles("**/*.meta.json", exclude, 5000),
+		vscode.workspace.findFiles("**/*.project.json", exclude, 1000)
+	]);
+	await Promise.all(metaFiles.map(async (file) => {
+		const name = libraries.libraryFromMeta(file.path, await readJson(file));
+		if (name) {
+			names.add(name);
+		}
+	}));
+	await Promise.all(projectFiles.map(async (file) => {
+		const json = await readJson(file);
+		if (!format.isTreeProject(json)) {
+			libraries.librariesFromProject(json).forEach((name) => names.add(name));
+		}
+	}));
+	return Array.from(names).sort((a, b) => a.localeCompare(b));
+}
+
+// The lists that the autocomplete of a parameter can use. See "Suggestions" in media/nodeInfo.js.
+const SUGGESTIONS = { trees: findTreeNames, libraries: findLibraryNames };
 
 // The tree names change rarely, so a short cache keeps the validation fast
 let treeNamesCache = { time: 0, names: undefined, duplicates: undefined };
@@ -635,9 +670,13 @@ class TreeEditorProvider {
 						.then(() => this.renameTree(session, message.name))
 						.catch((error) => vscode.window.showErrorMessage("BeeTrees: " + error.message));
 					break;
-				case "requestTreeNames":
-					findTreeNames().then((names) => panel.webview.postMessage({ type: "treeNames", names: names }));
+				case "requestSuggestions": {
+					const find = SUGGESTIONS[message.kind];
+					if (find) {
+						find().then((names) => panel.webview.postMessage({ type: "suggestions", kind: message.kind, names: names }));
+					}
 					break;
+				}
 				case "openAsText":
 					openAsText(document.uri);
 					break;
@@ -738,7 +777,7 @@ class TreeEditorProvider {
 	<div id="announcer" class="sr-only" role="alert"></div>
 	<div id="status" class="sr-only" role="status"></div>
 	<div id="tooltip" role="tooltip" aria-hidden="true" hidden></div>
-	<datalist id="tree-names"></datalist>
+	<div id="suggest" role="listbox" aria-label="Suggestions" hidden></div>
 	<script nonce="${nonce}" src="${nodeInfo}"></script>
 	<script nonce="${nonce}" src="${script}"></script>
 </body>

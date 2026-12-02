@@ -84,6 +84,10 @@ function validateTree(tree, options) {
 			}
 		}
 
+		if (node.type === "Overture Task" && isBlank(paramValue(node, "Module"))) {
+			add(node, "error", "Enter the name of the Overture library that this task runs.");
+		}
+
 		if (node.type === "Task") {
 			const task = node.task ? tasks.get(node.task) : undefined;
 			if (!task) {

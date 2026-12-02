@@ -11,6 +11,8 @@
 	Spin makes the text field a spin box: Up Arrow and Down Arrow add or remove 1, and
 	Page Up and Page Down add or remove 10. The minimum is 0. Input gives the text that 0 shows,
 	and screen readers announce 0 as SpinLabel.
+	Suggestions gives the text field an autocomplete list: "trees" (the tree names in the
+	workspace) or "libraries" (the Overture libraries in the workspace). See SUGGESTIONS in extension.js.
 */
 
 (function () {
@@ -38,6 +40,7 @@
 	}
 
 	// Icons are codicon names. See https://microsoft.github.io/vscode-codicons/
+	// A name that starts with "image-" is an image in media/icons (see .image-icon in editor.css).
 	const ICONS = {
 		Sequence: "list-ordered",
 		Selector: "question",
@@ -48,6 +51,7 @@
 		Fail: "error",
 		Repeat: "debug-rerun",
 		Task: "symbol-method",
+		"Overture Task": "image-overture",
 		"Blackboard Query": "database",
 		Tree: "type-hierarchy",
 		Root: "debug-start",
@@ -114,6 +118,15 @@
 				Description: "A Task is a node which takes care of all the dirty work in its run method, which returns SUCCESS, FAIL or RUNNING. To edit the source of a task click the edit button below the node."
 			},
 			{
+				Name: "Overture Task",
+				MaxOutputs: 0,
+				Parameters: {
+					Module: { Default: "", Placeholder: "Enter Overture library name", Suggestions: "libraries", Input: textInput }
+				},
+				Description: "Runs an Overture library as a task. Module is the name of a ModuleScript with the oLibrary tag. The library must return start, run and finish functions, the same as a task file.\n\n" +
+					"The tree file gets a small bridge module that calls Overture:LoadLibrary(Module). The runtime does not need a change."
+			},
+			{
 				Name: "Blackboard Query",
 				MaxOutputs: 0,
 				Parameters: {
@@ -159,7 +172,7 @@
 				Name: "Tree",
 				MaxOutputs: 0,
 				Parameters: {
-					TreeID: { Default: "", Placeholder: "Enter a tree ID string", Input: textInput }
+					TreeID: { Default: "", Placeholder: "Enter a tree ID string", Suggestions: "trees", Input: textInput }
 				},
 				Description: "A Tree leaf will call another behavior tree, returning the result passed from the other tree."
 			}
