@@ -82,6 +82,8 @@
 	let connectDrop = null;
 	// A connection that started with a click on a port, not a drag: the next click ends it ({ from, to })
 	let linking = null;
+	// The selected lines, as "parentId>childId" keys. Delete, F or Backspace deletes them.
+	const selectedLines = new Set();
 
 	// ---------------------------------------------------------------
 	// Helpers
@@ -1157,6 +1159,7 @@
 			weightInputs.set(input.dataset.child, input);
 		}
 		const usedWeights = new Set();
+		const existingLines = new Set();
 
 		for (const parent of tree.nodes) {
 			for (const childId of parent.outputs) {
@@ -1166,7 +1169,9 @@
 				}
 				const path = curvePath(outputPoint(parent), inputPoint(child));
 				const group = document.createElementNS(SVG_NS, "g");
-				group.setAttribute("class", "line");
+				const key = lineKey(parent.id, child.id);
+				existingLines.add(key);
+				group.setAttribute("class", selectedLines.has(key) ? "line selected" : "line");
 				group.dataset.parent = parent.id;
 				group.dataset.child = child.id;
 				const hit = document.createElementNS(SVG_NS, "path");
@@ -1203,6 +1208,60 @@
 			if (!usedWeights.has(childId)) {
 				input.remove();
 			}
+		}
+		// A deleted connection is not selected
+		for (const key of selectedLines) {
+			if (!existingLines.has(key)) {
+				selectedLines.delete(key);
+			}
+		}
+	}
+
+	function lineKey(parentId, childId) {
+		return parentId + ">" + childId;
+	}
+
+	// shift: add the line to the selection, or remove it. Else only this line is selected.
+	function selectLine(line, shift) {
+		const key = lineKey(line.dataset.parent, line.dataset.child);
+		if (!shift) {
+			selectedLines.clear();
+			selectedLines.add(key);
+		} else if (selectedLines.has(key)) {
+			selectedLines.delete(key);
+		} else {
+			selectedLines.add(key);
+		}
+		renderLines();
+		const count = selectedLines.size;
+		announce(count === 0 ? "No lines selected" : count + (count === 1 ? " line selected" : " lines selected"), true);
+	}
+
+	function clearLineSelection() {
+		if (selectedLines.size === 0) {
+			return;
+		}
+		selectedLines.clear();
+		renderLines();
+	}
+
+	function deleteSelectedLines() {
+		let count = 0;
+		for (const key of selectedLines) {
+			const [parentId, childId] = key.split(">");
+			const parent = getNode(parentId);
+			const child = getNode(childId);
+			if (parent && child && parent.outputs.includes(child.id)) {
+				disconnect(parent, child);
+				count += 1;
+			}
+		}
+		selectedLines.clear();
+		if (count > 0) {
+			commit();
+			announce("Deleted " + count + (count === 1 ? " line" : " lines"), true);
+		} else {
+			renderLines();
 		}
 	}
 
@@ -1567,6 +1626,7 @@
 				"• Drag the background or scroll to pan.\n" +
 				"• Ctrl+scroll, a trackpad pinch or the zoom buttons zoom. The \"beetrees.mouseWheel\" setting can make scroll zoom.\n" +
 				"• Drag a node onto the trash, or click its trash button, to delete it.\n" +
+				"• Click a line to select it. Shift+click selects more lines. Delete, Backspace or the Delete keybind deletes the selected lines.\n" +
 				"• Drag from the bottom circle of a node to another node to connect them. Drag from the top circle to connect the node to a parent. You can also click a circle, then click the other node.\n" +
 				"• Release the line on empty canvas to add a new child there.\n" +
 				"• Right-click a node for its actions, for example \"Connect To...\".",
@@ -1951,6 +2011,10 @@
 
 	function onTreeFocus(event) {
 		const gui = event.target.closest(".node");
+		if (gui) {
+			// Delete then goes to the node, not to lines that the user can not see as the target
+			clearLineSelection();
+		}
 		if (gui && gui.dataset.id !== currentId) {
 			const old = currentId ? guiById(currentId) : null;
 			if (old) {
@@ -2186,11 +2250,22 @@
 			return;
 		}
 		if (event.button === 1 || (event.button === 0 && !target.closest(".node") && !target.closest(".weight"))) {
-			if (document.activeElement && isTyping(document.activeElement)) {
+			const line = event.button === 0 && target.closest ? target.closest(".line") : null;
+			if (document.activeElement && (isTyping(document.activeElement) || (line && document.activeElement.classList.contains("node")))) {
+				// Focus leaves the node, so Delete goes to the selected lines and not to the node
 				document.activeElement.blur();
 			}
 			closePopups();
-			interaction = { kind: "pan", lastX: event.clientX, lastY: event.clientY };
+			interaction = {
+				kind: "pan",
+				lastX: event.clientX,
+				lastY: event.clientY,
+				startMouse: { x: event.clientX, y: event.clientY },
+				moved: false,
+				line: line,
+				shift: event.shiftKey,
+				button: event.button
+			};
 			els.viewport.classList.add("panning");
 			els.viewport.setPointerCapture(event.pointerId);
 			event.preventDefault();
@@ -2255,6 +2330,9 @@
 		}
 		switch (interaction.kind) {
 			case "pan": {
+				if (Math.abs(event.clientX - interaction.startMouse.x) + Math.abs(event.clientY - interaction.startMouse.y) >= 4) {
+					interaction.moved = true;
+				}
 				const tl = topLeft();
 				setTopLeft(tl.x + event.clientX - interaction.lastX, tl.y + event.clientY - interaction.lastY);
 				clampCamera();
@@ -2328,6 +2406,18 @@
 		}
 
 		switch (current.kind) {
+			case "pan": {
+				// A click, not a pan: select the line, or clear the selection on empty canvas
+				if (current.moved || current.button !== 0) {
+					break;
+				}
+				if (current.line && current.line.isConnected) {
+					selectLine(current.line, current.shift);
+				} else if (!current.shift) {
+					clearLineSelection();
+				}
+				break;
+			}
 			case "drag": {
 				els.trash.hidden = true;
 				els.trash.classList.remove("hover");
@@ -2449,6 +2539,7 @@
 		const binds = settings.keybinds;
 
 		if (key === "Escape") {
+			clearLineSelection();
 			closePopups();
 			closePopup(els.help);
 			els.toolHelp.setAttribute("aria-expanded", "false");
@@ -2471,6 +2562,11 @@
 		const focused = active && active.classList && active.classList.contains("node") ? active : null;
 		const under = focused ? null : elementUnderMouse();
 		const node = focused ? getNode(focused.dataset.id) : nodeFromElement(under);
+		if (selectedLines.size > 0 && (matchesBind(key, binds.Delete) || key === "Delete" || key === "Backspace")) {
+			event.preventDefault();
+			deleteSelectedLines();
+			return;
+		}
 		if (matchesBind(key, binds.Delete) || key === "Delete") {
 			if (node) {
 				deleteNodeAndFocus(node);

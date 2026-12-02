@@ -239,6 +239,7 @@ dd {
 	stroke: transparent;
 	stroke-width: 18;
 	pointer-events: stroke;
+	cursor: pointer;
 }
 
 .line-stroke {
@@ -260,6 +261,16 @@ dd {
 
 .line:hover .line-arrow {
 	fill: var(--line-hover);
+}
+
+/* A selected line (click, Shift+click for more). The selection color wins over the hover color. */
+.line.selected .line-stroke {
+	stroke: var(--focus);
+	stroke-width: 5;
+}
+
+.line.selected .line-arrow {
+	fill: var(--focus);
 }
 
 .temp-line .line-stroke {
@@ -1113,6 +1124,14 @@ dd {
 	}
 
 	.line:hover .line-arrow {
+		fill: Highlight;
+	}
+
+	.line.selected .line-stroke {
+		stroke: Highlight;
+	}
+
+	.line.selected .line-arrow {
 		fill: Highlight;
 	}
 
