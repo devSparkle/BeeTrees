@@ -711,6 +711,7 @@
 			els.nodes.appendChild(gui);
 		}
 		applyProblems();
+		markBlockedPorts();
 		renderLines();
 		applyCamera();
 		restoreFocus(focus);
@@ -1242,6 +1243,33 @@
 		if (connectTargetPort) {
 			connectTargetPort.classList.remove("connect-target");
 			connectTargetPort = null;
+		}
+	}
+
+	// The connection that is not complete ({ from, to }), from a drag or from a click on a port, or null
+	function pendingConnection() {
+		if (interaction && interaction.kind === "connect") {
+			return interaction;
+		}
+		return linking;
+	}
+
+	// Grays out each port that the pending connection can not go to. The start port and the ports
+	// that can get the connection stay normal.
+	function markBlockedPorts() {
+		const pending = pendingConnection();
+		for (const port of els.nodes.querySelectorAll(".port")) {
+			let blocked = false;
+			if (pending) {
+				const node = nodeFromElement(port);
+				const isInput = port.classList.contains("input-port");
+				if (pending.from) {
+					blocked = !(node === pending.from && !isInput) && !(isInput && canConnect(pending.from, node));
+				} else {
+					blocked = !(node === pending.to && isInput) && !(!isInput && canConnect(node, pending.to));
+				}
+			}
+			port.classList.toggle("connect-blocked", blocked);
 		}
 	}
 
@@ -1812,6 +1840,7 @@
 		}
 		linking = null;
 		clearConnectTarget();
+		markBlockedPorts();
 		els.viewport.classList.remove("placing");
 		els.hint.hidden = true;
 		const temp = els.lines.querySelector(".temp-line");
@@ -2176,6 +2205,7 @@
 		}
 		if (target.closest(".output-port")) {
 			interaction = { kind: "connect", from: node, to: null, startMouse: { x: event.clientX, y: event.clientY }, moved: false };
+			markBlockedPorts();
 			els.viewport.setPointerCapture(event.pointerId);
 			event.preventDefault();
 			return;
@@ -2183,6 +2213,7 @@
 		if (target.closest(".input-port")) {
 			// Reverse direction: the drag ends on the parent
 			interaction = { kind: "connect", from: null, to: node, startMouse: { x: event.clientX, y: event.clientY }, moved: false };
+			markBlockedPorts();
 			els.viewport.setPointerCapture(event.pointerId);
 			event.preventDefault();
 			return;
@@ -2343,6 +2374,7 @@
 	// Ends a connection from a port at an element: a node connects, empty canvas opens Add Node
 	function finishConnect(current, under) {
 		clearConnectTarget();
+		markBlockedPorts();
 		const target = nodeFromElement(under);
 		const onCanvas = !target && under && els.viewport.contains(under) && !under.closest(".weight");
 		if (onCanvas && els.quickAdd.hidden) {

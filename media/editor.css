@@ -510,6 +510,13 @@ dd {
 	animation: port-pulse 1s ease-out infinite;
 }
 
+/* During a pending connection: a port that can not get the connection */
+.port.connect-blocked {
+	background: var(--vscode-disabledForeground);
+	opacity: 0.4;
+	transform: none;
+}
+
 /* Reduced motion stops the pulse; the larger port and the ring stay */
 @keyframes port-pulse {
 	from {
@@ -1113,6 +1120,11 @@ dd {
 		forced-color-adjust: none;
 		background: ButtonText;
 		border-color: Canvas;
+	}
+
+	.port.connect-blocked {
+		background: GrayText;
+		opacity: 1;
 	}
 
 	.port.connect-target {
