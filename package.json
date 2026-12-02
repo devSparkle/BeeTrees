@@ -28,7 +28,7 @@
 		"url": "https://github.com/devSparkle/BeeTrees.git"
 	},
 	"scripts": {
-		"test": "bun test/treeFormat.test.js && bun test/validate.test.js",
+		"test": "bun test",
 		"package": "bun install --frozen-lockfile && bunx @vscode/vsce package --allow-missing-repository"
 	},
 	"dependencies": {

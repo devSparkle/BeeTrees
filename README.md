@@ -135,10 +135,10 @@ The webview uses [codicons](https://github.com/microsoft/vscode-codicons) from t
 
 The development scripts use [Bun](https://bun.sh).
 
-To run the tests of the file format:
+To run the tests of the file format and the tree validation:
 
 ```sh
-bun run test
+bun test
 ```
 
 To make a `.vsix` package:

@@ -34,7 +34,7 @@ jobs:
       - run: bun install
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - run: bun run test
+      - run: bun test
   
   build:
     runs-on: ubuntu-latest

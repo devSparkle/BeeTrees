@@ -1,5 +1,6 @@
 "use strict";
 
+const { test } = require("bun:test");
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
@@ -20,14 +21,12 @@ function messages(problems) {
 	return problems.map((problem) => problem.message);
 }
 
-// The example tree has no problems
-{
+test("The example tree has no problems", () => {
 	const problems = validateTree(load(), { treeNames: new Set(["Guard"]), missingTaskFiles: new Set() });
 	assert.deepStrictEqual(problems, []);
-}
+});
 
-// A Selector without children, and the nodes that the root then can not reach
-{
+test("A Selector without children, and the nodes that the root then can not reach", () => {
 	const tree = load();
 	const selector = node(tree, "Node2");
 	selector.outputs = [];
@@ -35,26 +34,23 @@ function messages(problems) {
 	assert.ok(messages(problems).includes("A Selector node needs at least 1 child. It has none."));
 	const unreached = problems.filter((problem) => problem.message.startsWith("The root does not reach"));
 	assert.deepStrictEqual(unreached.map((problem) => node(tree, "Node3").id === problem.nodeId || node(tree, "Wander").id === problem.nodeId || node(tree, "Node4").id === problem.nodeId || node(tree, "Attack").id === problem.nodeId), [true, true, true, true]);
-}
+});
 
-// No root
-{
+test("No root", () => {
 	const tree = load();
 	node(tree, "Root").name = "OldRoot";
 	const problems = validateTree(tree);
 	assert.strictEqual(problems[0].nodeId, null);
 	assert.strictEqual(problems[0].severity, "error");
-}
+});
 
-// Root without a child
-{
+test("Root without a child", () => {
 	const tree = load();
 	node(tree, "Root").outputs = [];
 	assert.ok(messages(validateTree(tree)).includes("The root has no child, so the tree does nothing."));
-}
+});
 
-// While needs exactly 2 children, decorators exactly 1
-{
+test("While needs exactly 2 children, decorators exactly 1", () => {
 	const tree = load();
 	const selector = node(tree, "Node2");
 	selector.type = "While";
@@ -63,17 +59,15 @@ function messages(problems) {
 	selector.type = "Invert";
 	selector.outputs = [];
 	assert.ok(messages(validateTree(tree)).includes("An Invert node needs 1 child. It has 0."));
-}
+});
 
-// Blackboard Query without a key
-{
+test("Blackboard Query without a key", () => {
 	const tree = load();
 	node(tree, "Node4").params.Key.value = "";
 	assert.ok(messages(validateTree(tree)).includes("Enter the Key that this query reads."));
-}
+});
 
-// Tree node: empty TreeID, a TreeID that is not in the workspace, and a TreeID that more than one tree uses
-{
+test("Tree node: empty TreeID, a TreeID that is not in the workspace, and a TreeID that more than one tree uses", () => {
 	const tree = load();
 	const tree2 = node(tree, "Wander");
 	tree2.type = "Tree";
@@ -85,14 +79,11 @@ function messages(problems) {
 	const duplicate = validateTree(tree, { treeNames: new Set(["Guard", "Patrol"]), duplicateTreeNames: new Set(["Patrol"]) });
 	assert.ok(duplicate.some((problem) => problem.nodeId === tree2.id && problem.severity === "warning" && problem.message === "More than one tree in the workspace has the name \"Patrol\". This node can run the wrong tree."));
 	assert.ok(!messages(validateTree(tree, { treeNames: new Set(["Guard", "Patrol"]), duplicateTreeNames: new Set(["Guard"]) })).some((text) => text.includes("Patrol")));
-}
+});
 
-// Missing task file
-{
+test("Missing task file", () => {
 	const tree = load();
 	const attack = node(tree, "Attack");
 	const problems = validateTree(tree, { missingTaskFiles: new Set([attack.id]) });
 	assert.ok(problems.some((problem) => problem.nodeId === attack.id && problem.severity === "error" && problem.message === "The task file \"Attack.luau\" does not exist."));
-}
-
-console.log("All validation tests passed.");
+});
