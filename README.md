@@ -21,7 +21,9 @@ All commands are in the Command Palette. Just type **BeeTree** to see a list of 
 | **Open in Behavior Tree Editor** | Opens a `default.project.json` in the tree editor. Also in the Explorer context menu and the editor title bar. |
 | **Open Behavior Tree as Text** | Opens the tree file in the text editor. Also in the editor title bar. |
 
-These commands are available when a tree editor is active. The node commands apply to the selected node. They are also in the context menu of the canvas or of a node.
+The following are only available when a tree editor is active. The node commands
+apply to the selected node. They are also in the context menu of the canvas or
+of a node.
 
 | Command | Action |
 | --- | --- |
