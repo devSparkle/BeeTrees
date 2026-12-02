@@ -324,6 +324,12 @@ dd {
 	outline-offset: 2px;
 }
 
+/* A selected node (click, Shift+click for more, or keyboard focus) */
+.node.selected {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
 .node-bg {
 	position: absolute;
 	inset: 0;
