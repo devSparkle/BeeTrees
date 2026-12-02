@@ -1435,6 +1435,16 @@
 		clearLineSelection();
 	}
 
+	// Clears the selection, and the focused node loses focus too. A node with focus and no selection
+	// would still get Delete. Tab goes back to the node.
+	function deselectAll() {
+		clearSelection();
+		const active = document.activeElement;
+		if (active && active.closest && active.closest(".node")) {
+			active.blur();
+		}
+	}
+
 	// Deletes the selected lines and nodes. After a key press, focus goes to the next node that stays.
 	function deleteSelection() {
 		const items = Array.from(els.nodes.querySelectorAll(".node"));
@@ -2664,7 +2674,7 @@
 				if (current.line && current.line.isConnected) {
 					selectLine(current.line, current.shift);
 				} else if (!current.shift) {
-					clearSelection();
+					deselectAll();
 				}
 				break;
 			}
@@ -2795,7 +2805,7 @@
 		const binds = settings.keybinds;
 
 		if (key === "Escape") {
-			clearSelection();
+			deselectAll();
 			closePopups();
 			closePopup(els.help);
 			els.toolHelp.setAttribute("aria-expanded", "false");
