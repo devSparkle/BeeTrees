@@ -549,6 +549,111 @@
 		commit();
 	}
 
+	// ---------------------------------------------------------------
+	// Copy and paste
+
+	// The clipboard text of copied nodes is JSON with this marker
+	const CLIPBOARD_MARKER = "beetrees.nodes";
+
+	// The selected nodes as clipboard text. A connection is copied only when both of its nodes are selected.
+	function copySelection() {
+		const nodes = Array.from(selectedNodes, getNode).filter((node) => node);
+		if (nodes.length === 0) {
+			return null;
+		}
+		const ids = new Set(nodes.map((node) => node.id));
+		const copies = nodes.map((node) => {
+			const copy = JSON.parse(JSON.stringify(node));
+			copy.outputs = node.outputs.filter((id) => ids.has(id));
+			const p = nodePosition(node);
+			copy.at = [p.x, p.y];
+			delete copy.position;
+			delete copy.key;
+			return copy;
+		});
+		return JSON.stringify({ format: CLIPBOARD_MARKER, version: 1, nodes: copies });
+	}
+
+	// The nodes of clipboard text from copySelection, or null for other text
+	function readClipboard(text) {
+		let data;
+		try {
+			data = JSON.parse(text);
+		} catch {
+			return null;
+		}
+		if (!data || data.format !== CLIPBOARD_MARKER || !Array.isArray(data.nodes)) {
+			return null;
+		}
+		const nodes = data.nodes.filter((node) => node && typeof node.type === "string" && INFO.Dictionary[node.type]
+			&& Array.isArray(node.outputs) && Array.isArray(node.at));
+		return nodes.length > 0 ? nodes : null;
+	}
+
+	// Adds copies of the nodes with new IDs. The group keeps its layout: its top-left corner goes to the mouse
+	// or, after a key press, below the focused node. The new nodes become the selection.
+	function pasteNodes(nodes) {
+		const newIds = new Map(nodes.map((node) => [node.id, newId()]));
+		const taskIds = new Set((tree.tasks || []).map((task) => task.id));
+		let hasRoot = tree.nodes.some(isActiveRoot);
+		const minX = Math.min(...nodes.map((node) => node.at[0]));
+		const minY = Math.min(...nodes.map((node) => node.at[1]));
+		let origin;
+		const active = document.activeElement;
+		const focused = active && active.classList && active.classList.contains("node") ? getNode(active.dataset.id) : null;
+		if (keyboardMode && focused) {
+			const p = nodePosition(focused);
+			origin = { x: p.x, y: p.y + focused.size[1] + 60 };
+		} else if (keyboardMode || !mouseInView) {
+			const view = viewSize();
+			origin = screenToWorld(view.x / 2, view.y / 2);
+		} else {
+			origin = screenToWorld(mouse.x, mouse.y);
+		}
+		const added = [];
+		for (const source of nodes) {
+			const node = JSON.parse(JSON.stringify(source));
+			node.id = newIds.get(source.id);
+			node.outputs = source.outputs.filter((id) => newIds.has(id)).map((id) => newIds.get(id));
+			delete node.at;
+			delete node.key;
+			// Only one active root. A second root keeps its type, with a normal name.
+			if (node.name === "Root") {
+				if (hasRoot || node.type !== "Root") {
+					node.name = newNodeName();
+				} else {
+					hasRoot = true;
+				}
+			}
+			// Parameters without a plain value get new Rojo IDs from the file
+			for (const key of Object.keys(node.paramsExtra || {})) {
+				const parameter = node.paramsExtra[key];
+				if (parameter && parameter.$attributes) {
+					delete parameter.$attributes.Rojo_Id;
+				}
+			}
+			// A task from another tree file is not in this tree: the extension makes a new task file
+			if (node.task && !taskIds.has(node.task)) {
+				node.task = undefined;
+			}
+			setNodePosition(node, origin.x + source.at[0] - minX, origin.y + source.at[1] - minY);
+			tree.nodes.push(node);
+			added.push(node);
+		}
+		for (const node of added) {
+			autoSort(node);
+		}
+		clearSelection();
+		for (const node of added) {
+			selectedNodes.add(node.id);
+		}
+		if (keyboardMode) {
+			pendingFocus = { id: added[0].id };
+		}
+		commit();
+		announce("Pasted " + (added.length === 1 ? added[0].name : added.length + " nodes"), true);
+	}
+
 	// The task module of a task node, from tree.tasks
 	function taskOf(node) {
 		return node.task ? (tree.tasks || []).find((task) => task.id === node.task) : undefined;
@@ -2113,6 +2218,7 @@
 			["Duplicate Task with New File", keybind(settings.keybinds.DuplicateNewFile)],
 			["Edit Task", keybind(settings.keybinds.Edit)],
 			["Add Node", keybind(settings.keybinds.AddNode)],
+			["Copy, cut or paste the selected nodes", "Ctrl/Cmd + C / X / V"],
 			["Help", keybind(settings.keybinds.Help)],
 			["Next or previous node", "↓ / ↑"],
 			["First child or parent", "→ / ←"],
@@ -2136,7 +2242,7 @@
 				"• Drag the background or scroll to pan.\n" +
 				"• Ctrl+scroll, a trackpad pinch or the zoom buttons zoom. The \"beetrees.mouseWheel\" setting can make scroll zoom.\n" +
 				"• Drag a node onto the trash, or click its trash button, to delete it.\n" +
-				"• Click a node or a line to select it. Shift+click selects more, or removes one from the selection. Delete, Backspace or the Delete keybind deletes the selection. Drag a selected node to move all selected nodes.\n" +
+				"• Click a node or a line to select it. Shift+click selects more, or removes one from the selection. Delete, Backspace or the Delete keybind deletes the selection. Drag a selected node to move all selected nodes. Copy and paste the selected nodes with their connections to each other.\n" +
 				"• Drag from the bottom circle of a node to another node to connect them. Drag from the top circle to connect the node to a parent. You can also click a circle, then click the other node.\n" +
 				"• Release the line on empty canvas to add a new child there.\n" +
 				"• Right-click a node for its actions, for example \"Connect To...\".",
@@ -3130,6 +3236,41 @@
 			if (node) {
 				editNode(node);
 			}
+		}
+	});
+
+	// Copy, Cut and Paste of nodes. In a field, the browser does the normal text action.
+	document.addEventListener("copy", (event) => {
+		if (!tree || isTyping(event.target) || !event.clipboardData) {
+			return;
+		}
+		const text = copySelection();
+		if (text) {
+			event.preventDefault();
+			event.clipboardData.setData("text/plain", text);
+			announce("Copied " + (selectedNodes.size === 1 ? "1 node" : selectedNodes.size + " nodes"), true);
+		}
+	});
+	document.addEventListener("cut", (event) => {
+		if (!tree || isTyping(event.target) || !event.clipboardData) {
+			return;
+		}
+		const text = copySelection();
+		if (text) {
+			event.preventDefault();
+			event.clipboardData.setData("text/plain", text);
+			selectedLines.clear();
+			deleteSelection();
+		}
+	});
+	document.addEventListener("paste", (event) => {
+		if (!tree || isTyping(event.target) || !event.clipboardData) {
+			return;
+		}
+		const nodes = readClipboard(event.clipboardData.getData("text/plain"));
+		if (nodes) {
+			event.preventDefault();
+			pasteNodes(nodes);
 		}
 	});
 
