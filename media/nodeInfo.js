@@ -12,7 +12,7 @@
 	Page Up and Page Down add or remove 10. The minimum is 0. Input gives the text that 0 shows,
 	and screen readers announce 0 as SpinLabel.
 	Suggestions gives the text field an autocomplete list: "trees" (the tree names in the
-	workspace). See SUGGESTIONS in extension.js.
+	workspace) or "libraries" (the Overture libraries in the workspace). See SUGGESTIONS in extension.js.
 */
 
 (function () {
@@ -121,7 +121,7 @@
 				Name: "Overture Task",
 				MaxOutputs: 0,
 				Parameters: {
-					Module: { Default: "", Placeholder: "Enter Overture library name", Input: textInput }
+					Module: { Default: "", Placeholder: "Enter Overture library name", Suggestions: "libraries", Input: textInput }
 				},
 				Description: "Runs an Overture library as a task. Module is the name of a ModuleScript with the oLibrary tag. The library must return start, run and finish functions, the same as a task file.\n\n" +
 					"The tree file gets a small bridge module that calls Overture:LoadLibrary(Module). The runtime does not need a change."
