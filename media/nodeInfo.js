@@ -11,6 +11,8 @@
 	Spin makes the text field a spin box: Up Arrow and Down Arrow add or remove 1, and
 	Page Up and Page Down add or remove 10. The minimum is 0. Input gives the text that 0 shows,
 	and screen readers announce 0 as SpinLabel.
+	Suggestions gives the text field an autocomplete list: "trees" (the tree names in the
+	workspace). See SUGGESTIONS in extension.js.
 */
 
 (function () {
@@ -170,7 +172,7 @@
 				Name: "Tree",
 				MaxOutputs: 0,
 				Parameters: {
-					TreeID: { Default: "", Placeholder: "Enter a tree ID string", Input: textInput }
+					TreeID: { Default: "", Placeholder: "Enter a tree ID string", Suggestions: "trees", Input: textInput }
 				},
 				Description: "A Tree leaf will call another behavior tree, returning the result passed from the other tree."
 			}

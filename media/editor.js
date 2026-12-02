@@ -48,7 +48,7 @@
 		tooltip: document.getElementById("tooltip"),
 		helpClose: document.querySelector("#help .close"),
 		status: document.getElementById("status"),
-		treeNames: document.getElementById("tree-names")
+		suggest: document.getElementById("suggest")
 	};
 
 	let settings = {
@@ -229,6 +229,7 @@
 		// The grid is an SVG pattern with one transform, so the major and minor lines always line up.
 		// The lines are 1/zoom wide in grid units, so they stay 1 pixel wide on the screen.
 		els.gridPattern.setAttribute("patternTransform", "translate(" + tl.x + " " + tl.y + ") scale(" + z + ")");
+		positionSuggestions();
 		const line = String(1 / z);
 		for (const rect of els.gridH) {
 			rect.setAttribute("height", line);
@@ -738,6 +739,7 @@
 		renderLines();
 		applyCamera();
 		restoreFocus(focus);
+		reattachSuggestions();
 	}
 
 	// Shows the problems from the extension: an icon in the node header, an outline, a tooltip,
@@ -1002,9 +1004,8 @@
 			return result && result[1] !== undefined ? result[1] : String(parameter.value);
 		};
 		input.value = display();
-		if (key === "TreeID") {
-			input.setAttribute("list", "tree-names");
-			input.addEventListener("focus", () => vscode.postMessage({ type: "requestTreeNames" }));
+		if (paramInfo.Suggestions) {
+			setupSuggestions(input, paramInfo.Suggestions);
 		}
 		if (paramInfo.Spin) {
 			const value = Number(parameter.value) > 0 ? Math.floor(Number(parameter.value)) : 0;
@@ -1026,6 +1027,9 @@
 			});
 		}
 		input.addEventListener("keydown", (event) => {
+			if (paramInfo.Suggestions && suggestKeydown(input, paramInfo.Suggestions, event)) {
+				return;
+			}
 			if (event.key === "Enter") {
 				leaveField(input);
 			} else if (event.key === "Escape") {
@@ -1063,6 +1067,233 @@
 		});
 		row.appendChild(input);
 		return row;
+	}
+
+	// ---------------------------------------------------------------
+	// Autocomplete of text fields ("Suggestions" in nodeInfo.js)
+	//
+	// A native <datalist> shows its list far from the field: the webview is an iframe in VS Code,
+	// and the canvas is scaled. So this list is part of the page, outside the canvas, and it
+	// follows the field on the screen. The field is a combobox for screen readers.
+
+	const MAX_SUGGESTIONS = 100;
+	// The names for each kind, from the extension. Undefined until the first answer.
+	const suggestionNames = {};
+	// The open list: { input, kind, filtered, items, active }. "filtered" is true when the typed
+	// text filters the list. "active" is the index of the highlighted item, or -1.
+	let suggest = null;
+
+	function setupSuggestions(input, kind) {
+		input.setAttribute("role", "combobox");
+		input.setAttribute("aria-autocomplete", "list");
+		input.setAttribute("aria-expanded", "false");
+		input.setAttribute("aria-controls", "suggest");
+		input.addEventListener("focus", () => vscode.postMessage({ type: "requestSuggestions", kind: kind }));
+		input.addEventListener("input", () => openSuggestions(input, kind, true));
+		input.addEventListener("click", () => {
+			if (!suggest || suggest.input !== input) {
+				openSuggestions(input, kind, false);
+			}
+		});
+		input.addEventListener("blur", () => {
+			if (suggest && suggest.input === input) {
+				closeSuggestions();
+			}
+		});
+	}
+
+	// Names that start with the text come first, then names that contain it
+	function matchSuggestions(kind, text) {
+		const names = suggestionNames[kind] || [];
+		const lower = text.trim().toLowerCase();
+		if (lower === "") {
+			return names.slice(0, MAX_SUGGESTIONS);
+		}
+		const starts = [];
+		const contains = [];
+		for (const name of names) {
+			const at = name.toLowerCase().indexOf(lower);
+			if (at === 0) {
+				starts.push(name);
+			} else if (at > 0) {
+				contains.push(name);
+			}
+		}
+		return starts.concat(contains).slice(0, MAX_SUGGESTIONS);
+	}
+
+	function openSuggestions(input, kind, filtered, active) {
+		const items = matchSuggestions(kind, filtered ? input.value : "");
+		const current = items.indexOf(input.value);
+		suggest = { input: input, kind: kind, filtered: filtered, items: items, active: active !== undefined ? active : filtered ? -1 : current };
+		// Typed text that is already the only match needs no list
+		if (filtered && items.length === 1 && items[0] === input.value) {
+			suggest.items = [];
+		}
+		renderSuggestions();
+	}
+
+	function isSuggestOpen(input) {
+		return suggest !== null && suggest.input === input && suggest.items.length > 0;
+	}
+
+	function renderSuggestions() {
+		const list = els.suggest;
+		const input = suggest.input;
+		list.textContent = "";
+		if (suggest.items.length === 0) {
+			list.hidden = true;
+			input.setAttribute("aria-expanded", "false");
+			input.removeAttribute("aria-activedescendant");
+			return;
+		}
+		const text = suggest.filtered ? input.value.trim().toLowerCase() : "";
+		suggest.items.forEach((name, index) => {
+			const item = el("div", "suggest-item");
+			item.id = "suggest-" + index;
+			item.setAttribute("role", "option");
+			item.setAttribute("aria-selected", index === suggest.active ? "true" : "false");
+			item.classList.toggle("active", index === suggest.active);
+			// The typed text is highlighted, as in the suggestions of the VS Code editor
+			const at = text ? name.toLowerCase().indexOf(text) : -1;
+			if (at >= 0) {
+				item.appendChild(document.createTextNode(name.slice(0, at)));
+				item.appendChild(el("span", "suggest-match", name.slice(at, at + text.length)));
+				item.appendChild(document.createTextNode(name.slice(at + text.length)));
+			} else {
+				item.textContent = name;
+			}
+			// The field keeps focus, so the list does not close before the click
+			item.addEventListener("pointerdown", (event) => event.preventDefault());
+			item.addEventListener("click", () => pickSuggestion(index, false));
+			list.appendChild(item);
+		});
+		list.hidden = false;
+		input.setAttribute("aria-expanded", "true");
+		if (suggest.active >= 0) {
+			input.setAttribute("aria-activedescendant", "suggest-" + suggest.active);
+		} else {
+			input.removeAttribute("aria-activedescendant");
+		}
+		positionSuggestions();
+		const activeItem = suggest.active >= 0 ? list.children[suggest.active] : null;
+		if (activeItem) {
+			activeItem.scrollIntoView({ block: "nearest" });
+		}
+	}
+
+	// Below the field, or above it when there is more space there
+	function positionSuggestions() {
+		if (!suggest || els.suggest.hidden) {
+			return;
+		}
+		const list = els.suggest;
+		const rect = suggest.input.getBoundingClientRect();
+		// The field is out of view, for example after a pan
+		list.style.visibility = rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth ? "hidden" : "";
+		list.style.minWidth = Math.max(rect.width, 120) + "px";
+		const height = list.offsetHeight;
+		const below = window.innerHeight - rect.bottom;
+		const top = below < height + 4 && rect.top > below ? rect.top - height - 2 : rect.bottom + 2;
+		const left = Math.max(4, Math.min(rect.left, window.innerWidth - list.offsetWidth - 4));
+		list.style.top = Math.round(top) + "px";
+		list.style.left = Math.round(left) + "px";
+	}
+
+	function closeSuggestions() {
+		if (!suggest) {
+			return;
+		}
+		suggest.input.setAttribute("aria-expanded", "false");
+		suggest.input.removeAttribute("aria-activedescendant");
+		els.suggest.hidden = true;
+		els.suggest.textContent = "";
+		suggest = null;
+	}
+
+	// Puts the name in the field and saves it. With "leave", focus goes back to the node, as Enter does.
+	function pickSuggestion(index, leave) {
+		const input = suggest.input;
+		const value = suggest.items[index];
+		closeSuggestions();
+		if (input.value !== value) {
+			input.value = value;
+			input.dispatchEvent(new Event("change"));
+		}
+		if (leave) {
+			leaveField(input);
+		}
+	}
+
+	// Returns true when the key was for the list
+	function suggestKeydown(input, kind, event) {
+		if (event.ctrlKey || event.metaKey) {
+			return false;
+		}
+		if (!isSuggestOpen(input)) {
+			if (event.key === "ArrowDown") {
+				event.preventDefault();
+				openSuggestions(input, kind, false);
+				if (suggest && suggest.active < 0 && suggest.items.length > 0) {
+					suggest.active = 0;
+					renderSuggestions();
+				}
+				return true;
+			}
+			return false;
+		}
+		const count = suggest.items.length;
+		switch (event.key) {
+			case "ArrowDown":
+				event.preventDefault();
+				suggest.active = (suggest.active + 1) % count;
+				renderSuggestions();
+				return true;
+			case "ArrowUp":
+				event.preventDefault();
+				suggest.active = suggest.active <= 0 ? count - 1 : suggest.active - 1;
+				renderSuggestions();
+				return true;
+			case "Enter":
+				if (suggest.active >= 0) {
+					event.preventDefault();
+					pickSuggestion(suggest.active, true);
+					return true;
+				}
+				closeSuggestions();
+				return false;
+			case "Escape":
+				// Closes only the list. The next Escape leaves the field.
+				event.preventDefault();
+				closeSuggestions();
+				return true;
+			case "Tab":
+				closeSuggestions();
+				return false;
+			default:
+				return false;
+		}
+	}
+
+	// A click outside the field and the list closes the list, for example before a node moves
+	window.addEventListener("pointerdown", (event) => {
+		if (suggest && event.target !== suggest.input && !els.suggest.contains(event.target)) {
+			closeSuggestions();
+		}
+	}, true);
+
+	// After a render the field is a new element. The list stays open on the new field that has focus.
+	function reattachSuggestions() {
+		if (!suggest || suggest.input.isConnected) {
+			return;
+		}
+		const field = suggest.input.dataset.field;
+		const active = document.activeElement;
+		if (active && active.tagName === "INPUT" && active.dataset.field === field && active.closest(".node")) {
+			openSuggestions(active, suggest.kind, suggest.filtered, suggest.active);
+		} else {
+			closeSuggestions();
+		}
 	}
 
 	// The choice that a stored value shows, or null for the "other" choice (free text)
@@ -2993,12 +3224,11 @@
 				applyProblems();
 				break;
 			}
-			case "treeNames":
-				els.treeNames.textContent = "";
-				for (const name of message.names) {
-					const option = document.createElement("option");
-					option.value = name;
-					els.treeNames.appendChild(option);
+			case "suggestions":
+				suggestionNames[message.kind] = message.names;
+				// An open list shows the new names
+				if (suggest && suggest.kind === message.kind) {
+					openSuggestions(suggest.input, suggest.kind, suggest.filtered);
 				}
 				break;
 		}

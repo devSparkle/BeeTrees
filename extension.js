@@ -134,6 +134,9 @@ async function findTreeNames() {
 	return Array.from((await countTreeNames()).keys()).sort();
 }
 
+// The lists that the autocomplete of a parameter can use. See "Suggestions" in media/nodeInfo.js.
+const SUGGESTIONS = { trees: findTreeNames };
+
 // The tree names change rarely, so a short cache keeps the validation fast
 let treeNamesCache = { time: 0, names: undefined, duplicates: undefined };
 
@@ -635,9 +638,13 @@ class TreeEditorProvider {
 						.then(() => this.renameTree(session, message.name))
 						.catch((error) => vscode.window.showErrorMessage("BeeTrees: " + error.message));
 					break;
-				case "requestTreeNames":
-					findTreeNames().then((names) => panel.webview.postMessage({ type: "treeNames", names: names }));
+				case "requestSuggestions": {
+					const find = SUGGESTIONS[message.kind];
+					if (find) {
+						find().then((names) => panel.webview.postMessage({ type: "suggestions", kind: message.kind, names: names }));
+					}
 					break;
+				}
 				case "openAsText":
 					openAsText(document.uri);
 					break;
@@ -738,7 +745,7 @@ class TreeEditorProvider {
 	<div id="announcer" class="sr-only" role="alert"></div>
 	<div id="status" class="sr-only" role="status"></div>
 	<div id="tooltip" role="tooltip" aria-hidden="true" hidden></div>
-	<datalist id="tree-names"></datalist>
+	<div id="suggest" role="listbox" aria-label="Suggestions" hidden></div>
 	<script nonce="${nonce}" src="${nodeInfo}"></script>
 	<script nonce="${nonce}" src="${script}"></script>
 </body>
