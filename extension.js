@@ -3,6 +3,7 @@
 const vscode = require("vscode");
 const format = require("./src/treeFormat");
 const { validateTree } = require("./src/validate");
+const { taskPathEdits } = require("./src/taskPaths");
 
 const VIEW_TYPE = "beetrees.treeEditor";
 const TREE_FILE = "default.project.json";
@@ -211,6 +212,92 @@ class TreeEditorProvider {
 		this.diagnostics = diagnostics;
 		this.sessions = new Set();
 		this.activeSession = undefined;
+		// Functions that let the tree editors write again after a rename of files
+		this.renameReleases = [];
+	}
+
+	/**
+	 * Makes the changes to the "$path" values of task modules that files and folders that move need.
+	 * VS Code applies the result together with the rename, so one undo reverts both.
+	 * The changes go into the open documents, so unsaved changes stay.
+	 */
+	async taskRenameEdit(files) {
+		const edit = new vscode.WorkspaceEdit();
+		const trees = new Map();
+		for (const uri of await vscode.workspace.findFiles("**/" + TREE_FILE, "**/node_modules/**", 1000)) {
+			trees.set(uri.toString(), uri);
+		}
+		// An open tree can be outside the search, for example in an excluded folder
+		for (const document of vscode.workspace.textDocuments) {
+			if (document.uri.path.endsWith("/" + TREE_FILE)) {
+				trees.set(document.uri.toString(), document.uri);
+			}
+		}
+
+		for (const uri of trees.values()) {
+			const renames = files
+				.filter((file) => file.oldUri.scheme === uri.scheme && file.oldUri.authority === uri.authority
+					&& file.newUri.scheme === uri.scheme && file.newUri.authority === uri.authority)
+				.map((file) => ({ oldPath: file.oldUri.path, newPath: file.newUri.path }));
+			if (renames.length === 0) {
+				continue;
+			}
+
+			let document = vscode.workspace.textDocuments.find((open) => open.uri.toString() === uri.toString());
+			if (document) {
+				// Stop the edits from the tree editors of this document until the rename is done,
+				// so that an edit can not move the text or write the old path again
+				await this.holdTreeEdits(document);
+			} else {
+				let text;
+				try {
+					text = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8");
+				} catch {
+					continue;
+				}
+				if (taskPathEdits(text, uri.path, renames).length === 0) {
+					continue;
+				}
+				document = await vscode.workspace.openTextDocument(uri);
+			}
+
+			for (const change of taskPathEdits(document.getText(), uri.path, renames)) {
+				edit.replace(uri, new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)), change.text);
+			}
+		}
+		return edit;
+	}
+
+	/**
+	 * Waits for the edits in the queues of the tree editors of a document, then stops the queues
+	 * until releaseTreeEdits. A timer releases them if the rename never ends.
+	 */
+	async holdTreeEdits(document) {
+		const waits = [];
+		for (const session of this.sessions) {
+			if (session.document !== document) {
+				continue;
+			}
+			let release;
+			const gate = new Promise((resolve) => {
+				release = resolve;
+			});
+			const timer = setTimeout(release, 30000);
+			this.renameReleases.push(() => {
+				clearTimeout(timer);
+				release();
+			});
+			const before = session.queue;
+			session.queue = session.queue.then(() => gate);
+			waits.push(before);
+		}
+		await Promise.all(waits);
+	}
+
+	releaseTreeEdits() {
+		const releases = this.renameReleases;
+		this.renameReleases = [];
+		releases.forEach((release) => release());
 	}
 
 	/**
@@ -555,6 +642,23 @@ class TreeEditorProvider {
 			previous = undefined;
 		}
 
+		// The webview never changes the path of a task file, but its copy of the tree can be old,
+		// for example just after a rename of a task file. So the paths come from the document.
+		let current;
+		try {
+			current = format.parseTree(document.getText());
+		} catch {
+			current = undefined;
+		}
+		if (current) {
+			const currentPaths = new Map(current.nodes.filter((node) => node.task && node.task.path).map((node) => [node.id, node.task.path]));
+			for (const node of tree.nodes) {
+				if (node.task && node.task.path && currentPaths.has(node.id)) {
+					node.task.path = currentPaths.get(node.id);
+				}
+			}
+		}
+
 		const ids = new Set(tree.nodes.map((node) => node.id));
 		const usedPaths = new Set(tree.nodes.filter((node) => node.task && node.task.path).map((node) => node.task.path.toLowerCase()));
 		for (const node of tree.nodes) {
@@ -855,6 +959,15 @@ function activate(context) {
 		vscode.commands.registerCommand("beetrees.newTree", newTree),
 		vscode.commands.registerCommand("beetrees.openEditor", openEditor),
 		vscode.commands.registerCommand("beetrees.openAsText", openAsText),
+		// Keep the paths of task files correct when files or folders move in VS Code
+		vscode.workspace.onWillRenameFiles((event) => {
+			event.waitUntil(provider.taskRenameEdit(event.files).catch((error) => {
+				console.error("BeeTrees rename:", error);
+				provider.releaseTreeEdits();
+				return new vscode.WorkspaceEdit();
+			}));
+		}),
+		vscode.workspace.onDidRenameFiles(() => provider.releaseTreeEdits()),
 		vscode.window.tabGroups.onDidChangeTabs((event) => {
 			for (const tab of event.opened) {
 				openTreeTabInEditor(tab).catch((error) => console.error("BeeTrees:", error));
