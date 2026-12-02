@@ -67,6 +67,15 @@ test("Blackboard Query without a key", () => {
 	assert.ok(messages(validateTree(tree)).includes("Enter the Key that this query reads."));
 });
 
+test("Blackboard Query with the Text choice and no text", () => {
+	const tree = load();
+	const query = node(tree, "Node4");
+	query.params.Value = { className: "StringValue", value: "" };
+	assert.ok(messages(validateTree(tree)).includes("Enter the text that the value must match, or select a different \"Value is\" option."));
+	query.params.Value.value = "Patrolling";
+	assert.ok(!messages(validateTree(tree)).some((text) => text.includes("text that the value")));
+});
+
 test("Tree node: empty TreeID, a TreeID that is not in the workspace, and a TreeID that more than one tree uses", () => {
 	const tree = load();
 	const tree2 = node(tree, "Wander");

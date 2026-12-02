@@ -55,6 +55,7 @@ button {
 }
 
 input,
+select,
 textarea {
 	font: inherit;
 	color: inherit;
@@ -445,20 +446,21 @@ dd {
 	outline-offset: 1px;
 }
 
+/* One grid for all rows, so the labels share a column and the fields line up */
 .params {
 	position: relative;
 	padding: 0 10px 8px;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 4px 8px;
 }
 
 .param {
-	flex: none;
-	min-height: 24px;
-	display: flex;
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: subgrid;
 	align-items: center;
-	gap: 8px;
+	min-height: 24px;
 }
 
 .param-key {
@@ -490,6 +492,19 @@ dd {
 	color: var(--vscode-input-placeholderForeground);
 }
 
+.param-select {
+	border-color: var(--vscode-dropdown-border, var(--vscode-input-border, transparent));
+	background: var(--vscode-dropdown-background, var(--vscode-input-background));
+	color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
+	text-align-last: center;
+	cursor: pointer;
+}
+
+.param-select option {
+	background: var(--vscode-dropdown-listBackground, var(--vscode-dropdown-background));
+	color: var(--vscode-dropdown-foreground);
+}
+
 .param-bool {
 	display: flex;
 	align-items: center;
@@ -498,7 +513,7 @@ dd {
 	width: 18px;
 	height: 18px;
 	padding: 0;
-	margin-left: auto;
+	justify-self: end;
 	border-color: var(--vscode-checkbox-border, transparent);
 	border-radius: 3px;
 	background: var(--vscode-checkbox-background);

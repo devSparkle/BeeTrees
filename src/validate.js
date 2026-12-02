@@ -70,8 +70,14 @@ function validateTree(tree, options) {
 			}
 		}
 
-		if (node.type === "Blackboard Query" && isBlank(paramValue(node, "Key"))) {
-			add(node, "warning", "Enter the Key that this query reads.");
+		if (node.type === "Blackboard Query") {
+			if (isBlank(paramValue(node, "Key"))) {
+				add(node, "warning", "Enter the Key that this query reads.");
+			}
+			// An empty Value is the Text choice with no text
+			if (paramValue(node, "Value") === "") {
+				add(node, "warning", "Enter the text that the value must match, or select a different \"Value is\" option.");
+			}
 		}
 
 		if (node.type === "Task") {

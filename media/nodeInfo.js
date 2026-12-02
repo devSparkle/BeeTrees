@@ -2,6 +2,9 @@
 	Port of the NodeInfo module of the Studio plugin.
 	For parameters: Default is the default value; Input is a text input processor
 	that returns [value] or [value, displayText] for the given text, or null.
+	Choices makes the parameter a dropdown: a list of [label, value]. A value of null is the
+	"other" choice: a second row (OtherDisplay, OtherPlaceholder) holds free text.
+	Aliases maps more stored values to a choice value.
 */
 
 (function () {
@@ -118,15 +121,24 @@
 						}
 					},
 					Key: { Sort: 2, Default: "", Placeholder: "Enter key", Input: textInput },
-					Value: { Sort: 3, Default: "set", Placeholder: "set/unset/true/false/string", Input: textInput }
+					Value: {
+						Sort: 3,
+						Default: "set",
+						Display: "Value is",
+						Choices: [["Set", "set"], ["Unset", "unset"], ["True", "true"], ["False", "false"], ["Equal to string", null]],
+						Aliases: { nil: "unset" },
+						OtherDisplay: "Text",
+						OtherPlaceholder: "Enter text to match",
+						Input: textInput
+					}
 				},
 				Description: "Performs a query on an index of a blackboard. This will use the entity's blackboard by default, but you can specify a shared blackboard to use.\n\n" +
 					"Checks the value of blackboard[key]. It returns success if the Value parameter is:\n" +
-					"• \"true\" and the value is true.\n" +
-					"• \"false\" and the value is false.\n" +
-					"• \"set\" and the value is not nil.\n" +
-					"• \"unset\" and the value is nil.\n" +
-					"• Another string, and the value matches the string.\n\n" +
+					"• True, and the value is true.\n" +
+					"• False, and the value is false.\n" +
+					"• Set, and the value is not nil.\n" +
+					"• Unset, and the value is nil.\n" +
+					"• Equal to string, and the value is equal to the string.\n\n" +
 					"Otherwise returns false."
 			},
 			{

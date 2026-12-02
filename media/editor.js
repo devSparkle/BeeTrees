@@ -117,7 +117,7 @@
 	}
 
 	function isTyping(target) {
-		return target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+		return target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
 	}
 
 	// Ends the edit of a field: focus goes back to its node, so the arrow keys work again
@@ -620,7 +620,7 @@
 	// Only the current node and its fields are in the Tab order. The arrow keys move between nodes.
 	function setTabbable(gui, on) {
 		gui.tabIndex = on ? 0 : -1;
-		for (const control of gui.querySelectorAll("input, button, textarea")) {
+		for (const control of gui.querySelectorAll("input, button, textarea, select")) {
 			control.tabIndex = on ? 0 : -1;
 		}
 	}
@@ -714,7 +714,7 @@
 				gui.setAttribute("aria-label", gui.getAttribute("aria-label") + ", " + children + (children === 1 ? " child" : " children"));
 			}
 			gui.dataset.vscodeContext = nodeContext(node);
-			for (const field of gui.querySelectorAll("input, textarea")) {
+			for (const field of gui.querySelectorAll("input, textarea, select")) {
 				// Fields keep the normal Cut, Copy and Paste menu
 				field.dataset.vscodeContext = FIELD_CONTEXT;
 			}
@@ -973,6 +973,10 @@
 			return row;
 		}
 
+		if (paramInfo.Choices) {
+			return buildChoiceRows(node, key, paramInfo, row);
+		}
+
 		const input = el("input", "param-value");
 		input.spellcheck = false;
 		input.placeholder = paramInfo.Placeholder || "";
@@ -1008,6 +1012,84 @@
 		});
 		row.appendChild(input);
 		return row;
+	}
+
+	// The choice that a stored value shows, or null for the "other" choice (free text)
+	function choiceFor(paramInfo, value) {
+		const lower = String(value).toLowerCase();
+		const aliased = paramInfo.Aliases && Object.prototype.hasOwnProperty.call(paramInfo.Aliases, lower) ? paramInfo.Aliases[lower] : lower;
+		const match = paramInfo.Choices.find((choice) => choice[1] !== null && choice[1] === aliased);
+		return match ? match[1] : null;
+	}
+
+	// A dropdown. When the "other" choice is selected, a second row with a text field holds the value.
+	// The stored value stays one string, so the tree file does not change.
+	function buildChoiceRows(node, key, paramInfo, row) {
+		const parameter = node.params[key];
+		const labelText = paramInfo.Display || key;
+		const current = choiceFor(paramInfo, parameter.value);
+		const select = el("select", "param-value param-select");
+		select.setAttribute("aria-label", labelText);
+		select.dataset.field = "param:" + key;
+		paramInfo.Choices.forEach((choice, i) => {
+			const option = el("option", null, choice[0]);
+			option.value = String(i);
+			option.selected = choice[1] === current;
+			select.appendChild(option);
+		});
+		select.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				leaveField(select);
+			}
+		});
+		select.addEventListener("change", () => {
+			const value = paramInfo.Choices[Number(select.value)][1];
+			if (value === null) {
+				// Text that is not a choice: start with an empty text
+				parameter.value = "";
+				pendingFocus = { id: node.id, field: "param:" + key + ":other" };
+			} else {
+				parameter.value = value;
+			}
+			commit();
+		});
+		row.appendChild(select);
+		if (current !== null) {
+			return row;
+		}
+
+		const otherRow = el("div", "param");
+		otherRow.appendChild(el("span", "param-key", paramInfo.OtherDisplay || "Text"));
+		const input = el("input", "param-value");
+		input.spellcheck = false;
+		input.placeholder = paramInfo.OtherPlaceholder || "";
+		input.setAttribute("aria-label", labelText + " " + (paramInfo.OtherDisplay || "Text"));
+		input.dataset.field = "param:" + key + ":other";
+		input.value = String(parameter.value);
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") {
+				leaveField(input);
+			} else if (event.key === "Escape") {
+				input.value = String(parameter.value);
+				leaveField(input);
+			}
+		});
+		input.addEventListener("change", () => {
+			const result = paramInfo.Input ? paramInfo.Input(input.value) : [input.value];
+			if (result && result[0] !== undefined && result[0] !== null && result[0] !== parameter.value) {
+				// Text that is the same as a choice (for example "true") selects that choice
+				parameter.value = result[0];
+				commit();
+				return;
+			}
+			input.value = String(parameter.value);
+		});
+		otherRow.appendChild(input);
+		const both = document.createDocumentFragment();
+		both.appendChild(row);
+		both.appendChild(otherRow);
+		return both;
 	}
 
 	function buildComment(node) {
@@ -2114,7 +2196,7 @@
 					edit.click();
 				}
 			} else {
-				const field = gui.querySelector("input, button, textarea");
+				const field = gui.querySelector("input, button, textarea, select");
 				if (field) {
 					field.focus({ preventScroll: true });
 				}
@@ -2323,7 +2405,7 @@
 			event.preventDefault();
 			return;
 		}
-		const onHeader = target.closest(".header") && !target.closest("input, .task-link");
+		const onHeader = target.closest(".header") && !target.closest("input, select, .task-link");
 		const onCommentTitle = target.closest(".comment-title");
 		if (target.closest(".dragger") || onHeader || onCommentTitle || target.classList.contains("node-bg")) {
 			const start = new Map();
