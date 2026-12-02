@@ -1004,12 +1004,48 @@
 			input.setAttribute("list", "tree-names");
 			input.addEventListener("focus", () => vscode.postMessage({ type: "requestTreeNames" }));
 		}
+		if (paramInfo.Spin) {
+			const value = Number(parameter.value) > 0 ? Math.floor(Number(parameter.value)) : 0;
+			input.setAttribute("role", "spinbutton");
+			input.setAttribute("aria-valuemin", "0");
+			input.setAttribute("aria-valuenow", String(value));
+			input.setAttribute("aria-valuetext", value === 0 ? paramInfo.SpinLabel : String(value));
+			// The minimum (∞) is cleared on focus, so the user can type a count at once.
+			// The placeholder still shows ∞, and the text comes back if the field stays empty.
+			input.addEventListener("focus", () => {
+				if (value === 0) {
+					input.value = "";
+				}
+			});
+			input.addEventListener("blur", () => {
+				if (input.value === "") {
+					input.value = display();
+				}
+			});
+		}
 		input.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
 				leaveField(input);
 			} else if (event.key === "Escape") {
 				input.value = display();
 				leaveField(input);
+			} else if (paramInfo.Spin && !event.altKey && !event.ctrlKey && !event.metaKey) {
+				const step = { ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[event.key];
+				if (step === undefined) {
+					return;
+				}
+				event.preventDefault();
+				// Start from the typed text, if it is a count. Input gives the text of the minimum, 0.
+				const typed = paramInfo.Input(input.value);
+				const from = Number(typed ? typed[0] : parameter.value) || 0;
+				const next = Math.max(0, from + step);
+				if (next !== parameter.value) {
+					parameter.value = next;
+					input.value = display();
+					commit();
+				} else {
+					input.value = display();
+				}
 			}
 		});
 		input.addEventListener("change", () => {

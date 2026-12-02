@@ -8,15 +8,19 @@
 	Toggle makes the parameter a checkbox: checked stores the Toggle value, and clear shows
 	the second row (OtherDisplay, OtherPlaceholder) for free text.
 	OtherLabel is the screen reader name of the second row. The default is OtherDisplay.
+	Spin makes the text field a spin box: Up Arrow and Down Arrow add or remove 1, and
+	Page Up and Page Down add or remove 10. The minimum is 0. Input gives the text that 0 shows,
+	and screen readers announce 0 as SpinLabel.
 */
 
 (function () {
 	"use strict";
 
+	// A count of 0 or less, or an empty field, is no limit (∞)
 	function countInput(text) {
 		const trimmed = String(text).trim();
-		if (trimmed === "") {
-			return null;
+		if (trimmed === "" || trimmed === "∞") {
+			return [0, "∞"];
 		}
 		const n = Number(trimmed);
 		if (!isFinite(n)) {
@@ -67,10 +71,11 @@
 			{
 				Name: "While",
 				Parameters: {
-					Count: { Default: 0, Display: "Attempts", Placeholder: "Max Attempts, or ∞ if <= 0.", Input: countInput }
+					Count: { Default: 0, Display: "Attempts", Placeholder: "∞", Spin: true, SpinLabel: "Unlimited", Input: countInput }
 				},
 				MaxOutputs: 2,
-				Description: "Returns failure if the first child fails or max attempts is reached, or returns succeed if the second child succeeds. Otherwise repeats infinitely."
+				Description: "Returns failure if the first child fails or max attempts is reached, or returns succeed if the second child succeeds. Otherwise repeats infinitely.\n\n" +
+					"Attempts is the maximum number of attempts. ∞ is no limit: clear the field, or press Down Arrow until it shows ∞."
 			}
 		],
 
@@ -95,9 +100,10 @@
 				MaxOutputs: 1,
 				Parameters: {
 					BreakOnFail: { Default: false },
-					Count: { Default: 3, Placeholder: "Num repeats, or ∞ if <= 0.", Input: countInput }
+					Count: { Default: 3, Placeholder: "∞", Spin: true, SpinLabel: "Unlimited", Input: countInput }
 				},
-				Description: "A Repeat will repeat all its child node actions until its Count parameter is reached, then return success. If the BreakOnFail parameter is true, and its child fails, it will break repeating and return fail."
+				Description: "A Repeat will repeat all its child node actions until its Count parameter is reached, then return success. If the BreakOnFail parameter is true, and its child fails, it will break repeating and return fail.\n\n" +
+					"∞ is no limit: clear the Count field, or press Down Arrow until it shows ∞."
 			}
 		],
 
