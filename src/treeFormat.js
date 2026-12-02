@@ -15,15 +15,21 @@
 					1, 2, ... (ObjectValue -> node folder)
 				Parameters (Folder)
 					Index (IntValue)
+					Source (ObjectValue -> task module, tasks only)
 					<Parameter> (NumberValue / StringValue / BoolValue)
 				Weight (NumberValue, optional)
-				Link (ObjectValue -> node folder, linked tasks only)
-				<NodeName> (ModuleScript, tasks only, from a .luau file)
+		Tasks (Folder)
+			<TaskName> (ModuleScript, from a .luau file)
 		Zoom (NumberValue)
 		WorkspaceX (Vector3Value)
 		WorkspaceY (Vector3Value)
 
 	ObjectValue references use the Rojo "Rojo_Id" and "Rojo_Target_Value" attributes.
+
+	Tasks: the editor shows a "Task" node, but the file keeps it as an "External Task", the
+	runtime node type that gets its module from the "Source" parameter. More than one task node
+	can use the same module; they then share one module table. The "Tasks" folder only keeps
+	the modules that a task node uses.
 
 	Node names: a Rojo project can not have two children with the same name, because they are
 	JSON keys. So the key of a node folder is unique, and the "BeeTrees_Name" attribute keeps the
@@ -35,11 +41,14 @@
 
 const TREE_TAG = "_BTree";
 
-// Children of a node folder that the format uses. A task module has the same
-// name as its node, so a node can not have one of these names.
-const RESERVED_NAMES = ["Type", "Position", "Size", "Outputs", "Parameters", "Weight", "Link"];
+// Children of a node folder that the format uses
+const NODE_CHILDREN = ["Type", "Position", "Size", "Outputs", "Parameters", "Weight"];
 
-const ROOT_CHILDREN = ["Nodes", "Zoom", "WorkspaceX", "WorkspaceY"];
+const ROOT_CHILDREN = ["Nodes", "Tasks", "Zoom", "WorkspaceX", "WorkspaceY"];
+
+// The type that the editor shows, and the runtime type that the file keeps
+const TASK_TYPE = "Task";
+const FILE_TASK_TYPE = "External Task";
 
 // The attribute that keeps the shown name of a node when it is different from its folder key
 const NAME_ATTRIBUTE = "BeeTrees_Name";
@@ -146,6 +155,7 @@ function parseTree(text) {
 		workspaceX: parseVector2(readValue(root.WorkspaceX), [-1, -1]),
 		workspaceY: parseVector2(readValue(root.WorkspaceY), [-1, -1]),
 		nodes: [],
+		tasks: [],
 		rootExtra: {}
 	};
 
@@ -155,10 +165,34 @@ function parseTree(text) {
 		}
 	}
 
-	const nodesFolder = isObject(root.Nodes) ? root.Nodes : {};
 	const usedIds = new Set();
+	const uniqueId = (value) => {
+		let id = typeof value === "string" && value !== "" ? value : newId();
+		while (usedIds.has(id)) {
+			id = newId();
+		}
+		usedIds.add(id);
+		return id;
+	};
+
+	// Task modules
+	const tasksFolder = isObject(root.Tasks) ? root.Tasks : {};
+	for (const key of Object.keys(tasksFolder)) {
+		const module = tasksFolder[key];
+		if (key.startsWith("$") || !isObject(module) || typeof module.$path !== "string") {
+			continue;
+		}
+		const attributes = isObject(module.$attributes) ? Object.assign({}, module.$attributes) : {};
+		const id = uniqueId(attributes.Rojo_Id);
+		delete attributes.Rojo_Id;
+		const extra = Object.assign({}, module);
+		delete extra.$path;
+		delete extra.$attributes;
+		tree.tasks.push({ id: id, key: key, path: module.$path, attributes: attributes, extra: extra });
+	}
+
+	const nodesFolder = isObject(root.Nodes) ? root.Nodes : {};
 	const rawOutputs = new Map();
-	const rawLinks = new Map();
 
 	for (const key of Object.keys(nodesFolder)) {
 		const folder = nodesFolder[key];
@@ -170,20 +204,17 @@ function parseTree(text) {
 		const shownName = attributes[NAME_ATTRIBUTE];
 		const name = typeof shownName === "string" && shownName !== "" ? shownName : key;
 		delete attributes[NAME_ATTRIBUTE];
-		let id = typeof attributes.Rojo_Id === "string" && attributes.Rojo_Id !== "" ? attributes.Rojo_Id : newId();
-		while (usedIds.has(id)) {
-			id = newId();
-		}
-		usedIds.add(id);
+		const id = uniqueId(attributes.Rojo_Id);
 		delete attributes.Rojo_Id;
 
 		const typeValue = readValue(folder.Type);
+		const fileType = typeof typeValue === "string" && typeValue !== "" ? typeValue : FILE_TASK_TYPE;
 		const sizeValue = readValue(folder.Size);
 		const node = {
 			id: id,
 			name: name,
 			key: key,
-			type: typeof typeValue === "string" && typeValue !== "" ? typeValue : "Task",
+			type: fileType === FILE_TASK_TYPE ? TASK_TYPE : fileType,
 			position: parsePosition(readValue(folder.Position)),
 			size: Array.isArray(sizeValue)
 				? [readNumber(sizeValue[0], 260), readNumber(sizeValue[1], 92)]
@@ -192,7 +223,6 @@ function parseTree(text) {
 			params: {},
 			index: 0,
 			weight: undefined,
-			link: undefined,
 			task: undefined,
 			attributes: attributes,
 			folderExtra: {},
@@ -232,6 +262,11 @@ function parseTree(text) {
 				if (!isObject(parameter)) {
 					continue;
 				}
+				if (key === "Source" && fileType === FILE_TASK_TYPE && isObject(parameter.$attributes)
+					&& typeof parameter.$attributes.Rojo_Target_Value === "string") {
+					node.task = parameter.$attributes.Rojo_Target_Value;
+					continue;
+				}
 				const value = readValue(parameter);
 				if (key === "Index") {
 					node.index = readNumber(value, 0);
@@ -253,25 +288,15 @@ function parseTree(text) {
 			node.weight = weight;
 		}
 
-		if (isObject(folder.Link) && isObject(folder.Link.$attributes)) {
-			const target = folder.Link.$attributes.Rojo_Target_Value;
-			if (typeof target === "string") {
-				rawLinks.set(node, target);
-			}
-		}
-
-		// Everything else: the task module, or data that we keep as it is
+		// Everything else: data that we keep as it is
 		for (const key of Object.keys(folder)) {
-			if (key === "$className" || key === "$attributes" || RESERVED_NAMES.includes(key)) {
+			if (key === "$className" || key === "$attributes" || NODE_CHILDREN.includes(key)) {
 				continue;
 			}
-			const child = folder[key];
 			if (key.startsWith("$")) {
-				node.folderExtra[key] = child;
-			} else if (node.task === undefined && isObject(child) && typeof child.$path === "string") {
-				node.task = { path: child.$path };
+				node.folderExtra[key] = folder[key];
 			} else {
-				node.extra[key] = child;
+				node.extra[key] = folder[key];
 			}
 		}
 
@@ -289,10 +314,6 @@ function parseTree(text) {
 			seen.add(target);
 			return true;
 		});
-		const link = rawLinks.get(node);
-		if (link !== undefined && ids.has(link) && link !== node.id) {
-			node.link = link;
-		}
 	}
 
 	// A node can have only one input. If the file gives a node more than one, keep the first.
@@ -322,41 +343,53 @@ function baseKey(node) {
 	return node.name.startsWith("$") ? "_" + node.name : node.name;
 }
 
+// The key of a task module: its file name without the extension
+function baseTaskKey(task) {
+	const file = String(task.path).replace(/\\/g, "/").split("/").pop();
+	const dot = file.lastIndexOf(".");
+	const name = dot > 0 ? file.slice(0, dot) : file;
+	if (!name) {
+		return "Task";
+	}
+	return name.startsWith("$") ? "_" + name : name;
+}
+
 /**
- * Gives each node a unique folder key. A node keeps its key from the file while the key still
- * fits its name, so the keys of other nodes do not change when one node is renamed.
- * The task module is a child of the node folder with the same key, so a key can not be the
- * name of another child of the folder (RESERVED_NAMES).
+ * Gives each item a unique key. An item keeps its key from the file while the key still
+ * fits its base, so the keys of other items do not change when one item changes.
+ * "first" items get their keys before the others.
  */
-function folderKeys(nodes) {
+function uniqueKeys(items, base, first) {
 	const keys = new Map();
 	const used = new Set();
-	const fits = (key, base) => key === base || (key.startsWith(base + "_") && /^\d+$/.test(key.slice(base.length + 1)));
-	const free = (key) => !used.has(key) && !RESERVED_NAMES.includes(key);
-	// The active root first: the runtime finds it by the name "Root"
-	const ordered = nodes.filter((node) => node.name === "Root").concat(nodes.filter((node) => node.name !== "Root"));
-	for (const node of ordered) {
-		const base = baseKey(node);
-		if (typeof node.key === "string" && fits(node.key, base) && free(node.key)) {
-			keys.set(node, node.key);
-			used.add(node.key);
+	const fits = (key, start) => key === start || (key.startsWith(start + "_") && /^\d+$/.test(key.slice(start.length + 1)));
+	const ordered = items.filter(first).concat(items.filter((item) => !first(item)));
+	for (const item of ordered) {
+		if (typeof item.key === "string" && fits(item.key, base(item)) && !used.has(item.key)) {
+			keys.set(item, item.key);
+			used.add(item.key);
 		}
 	}
-	for (const node of ordered) {
-		if (keys.has(node)) {
+	for (const item of ordered) {
+		if (keys.has(item)) {
 			continue;
 		}
-		const base = baseKey(node);
-		let key = base;
+		const start = base(item);
+		let key = start;
 		let counter = 2;
-		while (!free(key)) {
-			key = base + "_" + counter;
+		while (used.has(key)) {
+			key = start + "_" + counter;
 			counter++;
 		}
-		keys.set(node, key);
+		keys.set(item, key);
 		used.add(key);
 	}
 	return keys;
+}
+
+// The active root goes first: the runtime finds it by the name "Root"
+function folderKeys(nodes) {
+	return uniqueKeys(nodes, baseKey, (node) => node.name === "Root");
 }
 
 function serializeNode(node, index, key) {
@@ -367,7 +400,8 @@ function serializeNode(node, index, key) {
 	}
 	Object.assign(folder, node.folderExtra || {});
 
-	folder.Type = valueInstance("StringValue", node.type);
+	const isTask = node.type === TASK_TYPE;
+	folder.Type = valueInstance("StringValue", isTask ? FILE_TASK_TYPE : node.type);
 	folder.Position = valueInstance("StringValue", node.position ? node.position.map(round).join(",") : "");
 	folder.Size = valueInstance("Vector3Value", [Math.round(node.size[0]), Math.round(node.size[1]), 0]);
 
@@ -384,6 +418,9 @@ function serializeNode(node, index, key) {
 		}
 	}
 	folder.Parameters.Index = valueInstance("IntValue", index);
+	if (isTask && node.task) {
+		folder.Parameters.Source = objectValueInstance(node.task);
+	}
 	for (const key of Object.keys(node.params)) {
 		const parameter = node.params[key];
 		folder.Parameters[key] = valueInstance(parameter.className || inferClassName(parameter.value), parameter.value);
@@ -396,11 +433,6 @@ function serializeNode(node, index, key) {
 
 	if (typeof node.weight === "number") {
 		folder.Weight = valueInstance("NumberValue", node.weight);
-	}
-	if (node.link) {
-		folder.Link = objectValueInstance(node.link);
-	} else if (node.task && node.task.path) {
-		folder[key] = { $path: node.task.path };
 	}
 
 	const extra = node.extra || {};
@@ -449,6 +481,17 @@ function serializeTree(tree, previous) {
 	tree.nodes.forEach((node, i) => {
 		root.Nodes[keys.get(node)] = serializeNode(node, i + 1, keys.get(node));
 	});
+	// Only the modules that a task node uses
+	const used = new Set(tree.nodes.filter((node) => node.type === TASK_TYPE && node.task).map((node) => node.task));
+	const tasks = (tree.tasks || []).filter((task) => used.has(task.id));
+	const taskKeys = uniqueKeys(tasks, baseTaskKey, () => false);
+	root.Tasks = { $className: "Folder" };
+	for (const task of tasks) {
+		root.Tasks[taskKeys.get(task)] = Object.assign({ $path: task.path }, task.extra || {}, {
+			$attributes: Object.assign({}, task.attributes || {}, { Rojo_Id: task.id })
+		});
+	}
+
 	root.Zoom = valueInstance("NumberValue", round(tree.zoom));
 	root.WorkspaceX = valueInstance("Vector3Value", [round(tree.workspaceX[0]), round(tree.workspaceX[1]), 0]);
 	root.WorkspaceY = valueInstance("Vector3Value", [round(tree.workspaceY[0]), round(tree.workspaceY[1]), 0]);
@@ -473,6 +516,7 @@ function createTree(name) {
 		workspaceX: [-1, -1],
 		workspaceY: [-1, -1],
 		rootExtra: {},
+		tasks: [],
 		nodes: [
 			{
 				id: newId(),
@@ -484,7 +528,6 @@ function createTree(name) {
 				params: {},
 				index: 1,
 				weight: undefined,
-				link: undefined,
 				task: undefined,
 				attributes: {},
 				folderExtra: {},
@@ -497,7 +540,8 @@ function createTree(name) {
 
 module.exports = {
 	TREE_TAG,
-	RESERVED_NAMES,
+	TASK_TYPE,
+	FILE_TASK_TYPE,
 	NAME_ATTRIBUTE,
 	newId,
 	isTreeProject,

@@ -225,7 +225,7 @@
 				"Type": {
 					"$className": "StringValue",
 					"$properties": {
-						"Value": "Task"
+						"Value": "External Task"
 					}
 				},
 				"Position": {
@@ -254,10 +254,13 @@
 						"$properties": {
 							"Value": 5
 						}
+					},
+					"Source": {
+						"$className": "ObjectValue",
+						"$attributes": {
+							"Rojo_Target_Value": "bt-guard-task-attack"
+						}
 					}
-				},
-				"Attack": {
-					"$path": "Attack.luau"
 				}
 			},
 			"Wander": {
@@ -268,7 +271,7 @@
 				"Type": {
 					"$className": "StringValue",
 					"$properties": {
-						"Value": "Task"
+						"Value": "External Task"
 					}
 				},
 				"Position": {
@@ -297,10 +300,13 @@
 						"$properties": {
 							"Value": 6
 						}
+					},
+					"Source": {
+						"$className": "ObjectValue",
+						"$attributes": {
+							"Rojo_Target_Value": "bt-guard-task-wander"
+						}
 					}
-				},
-				"Wander": {
-					"$path": "Wander.luau"
 				}
 			},
 			"Node7": {
@@ -359,6 +365,21 @@
 							"Value": false
 						}
 					}
+				}
+			}
+		},
+		"Tasks": {
+			"$className": "Folder",
+			"Attack": {
+				"$path": "Attack.luau",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-task-attack"
+				}
+			},
+			"Wander": {
+				"$path": "Wander.luau",
+				"$attributes": {
+					"Rojo_Id": "bt-guard-task-wander"
 				}
 			}
 		},

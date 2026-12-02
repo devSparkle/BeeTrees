@@ -84,6 +84,18 @@ test("Tree node: empty TreeID, a TreeID that is not in the workspace, and a Tree
 test("Missing task file", () => {
 	const tree = load();
 	const attack = node(tree, "Attack");
-	const problems = validateTree(tree, { missingTaskFiles: new Set([attack.id]) });
+	const problems = validateTree(tree, { missingTaskFiles: new Set([attack.task]) });
 	assert.ok(problems.some((problem) => problem.nodeId === attack.id && problem.severity === "error" && problem.message === "The task file \"Attack.luau\" does not exist."));
+});
+
+test("A task without a task module", () => {
+	const tree = load();
+	const attack = node(tree, "Attack");
+	const wander = node(tree, "Wander");
+	attack.task = undefined;
+	wander.task = "bt-missing";
+	const problems = validateTree(tree, { missingTaskFiles: new Set() });
+	for (const task of [attack, wander]) {
+		assert.ok(problems.some((problem) => problem.nodeId === task.id && problem.severity === "error" && problem.message === "This task has no task file."));
+	}
 });

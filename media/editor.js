@@ -53,7 +53,7 @@
 
 	let settings = {
 		referenceViewport: { width: 1600, height: 900 },
-		keybinds: { Delete: "F", Duplicate: "G", LinkedDuplicate: "J", Edit: "K", AddNode: "Space", Help: "H" },
+		keybinds: { Delete: "F", Duplicate: "G", DuplicateNewFile: "J", Edit: "K", AddNode: "Space", Help: "H" },
 		mouseWheel: "pan"
 	};
 	let tree = null;
@@ -341,7 +341,6 @@
 			params: {},
 			index: 0,
 			weight: undefined,
-			link: undefined,
 			task: undefined,
 			attributes: {},
 			folderExtra: {},
@@ -452,11 +451,6 @@
 			disconnect(parent, node);
 		}
 		tree.nodes = tree.nodes.filter((other) => other !== node);
-		for (const other of tree.nodes) {
-			if (other.link === node.id) {
-				other.link = undefined;
-			}
-		}
 		if (isActiveRoot(node)) {
 			const newRoot = tree.nodes.find((other) => other.type === "Root");
 			if (newRoot) {
@@ -515,8 +509,10 @@
 		announce("Deleted " + name, true);
 	}
 
-	function duplicateNode(node) {
-		if (node.link) {
+	// A duplicate of a task uses the same task file. With "newFile", the extension gives it a copy of the file.
+	function duplicateNode(node, newFile) {
+		const isTask = node.type === "Task";
+		if (newFile && !isTask) {
 			return;
 		}
 		const params = {};
@@ -525,7 +521,7 @@
 		}
 		const world = screenToWorld(mouse.x, mouse.y);
 		const copy = createNode(node.type, params, world);
-		// Parameters without a plain value, for example the "Source" of an External Task
+		// Parameters without a plain value
 		copy.paramsExtra = JSON.parse(JSON.stringify(node.paramsExtra || {}));
 		for (const key of Object.keys(copy.paramsExtra)) {
 			const parameter = copy.paramsExtra[key];
@@ -533,22 +529,26 @@
 				delete parameter.$attributes.Rojo_Id;
 			}
 		}
+		if (isTask) {
+			copy.name = node.name;
+			if (newFile) {
+				copy.copyTaskFrom = node.task;
+			} else {
+				copy.task = node.task;
+			}
+		}
 		copy.size = node.size.slice();
 		placeCopy(copy, node);
 		commit();
 	}
 
-	function linkedDuplicateNode(node) {
-		if (node.type !== "Task") {
-			return;
-		}
-		const world = screenToWorld(mouse.x, mouse.y);
-		const copy = createNode("Task", null, world);
-		copy.name = node.name;
-		copy.link = node.id;
-		copy.size = node.size.slice();
-		placeCopy(copy, node);
-		commit();
+	// The task module of a task node, from tree.tasks
+	function taskOf(node) {
+		return node.task ? (tree.tasks || []).find((task) => task.id === node.task) : undefined;
+	}
+
+	function fileName(path) {
+		return String(path).replace(/\\/g, "/").split("/").pop();
 	}
 
 	function editNode(node) {
@@ -833,11 +833,27 @@
 			commit();
 		});
 		titles.appendChild(title);
-		let typeText = node.link ? "Linked Task" : node.type;
+		let typeText = node.type;
 		if (activeRoot) {
 			typeText += "(ROOT)";
 		}
-		titles.appendChild(el("div", "type", typeText));
+		const typeLine = el("div", "type", typeText);
+		// The task file name is a link that opens the file
+		const task = node.type === "Task" ? taskOf(node) : undefined;
+		if (task) {
+			typeLine.appendChild(document.createTextNode(" of "));
+			const link = el("button", "task-link", fileName(task.path));
+			link.dataset.field = "taskFile";
+			link.dataset.tooltip = "Open " + task.path + (settings.keybinds.Edit ? " (" + settings.keybinds.Edit + ")" : "");
+			link.setAttribute("aria-label", "Open task file " + task.path);
+			link.addEventListener("click", (event) => {
+				event.stopPropagation();
+				editNode(node);
+			});
+			typeLine.appendChild(link);
+			typeText += " of " + fileName(task.path);
+		}
+		titles.appendChild(typeLine);
 		gui.setAttribute("aria-label", title.value + ", " + typeText);
 		header.appendChild(titles);
 		gui.appendChild(header);
@@ -876,11 +892,11 @@
 		if (node.type === "Task" || node.type === "Tree") {
 			options.appendChild(optionButton(node.type === "Task" ? "Edit" : "Open Tree", "edit", () => editNode(node), settings.keybinds.Edit));
 		}
-		if (!node.link) {
-			options.appendChild(optionButton("Duplicate", "copy", () => duplicateNode(node), settings.keybinds.Duplicate));
-		}
 		if (node.type === "Task") {
-			options.appendChild(optionButton("Linked Duplicate", "link", () => linkedDuplicateNode(node), settings.keybinds.LinkedDuplicate));
+			options.appendChild(optionButton("Duplicate", "file-symlink-file", () => duplicateNode(node), settings.keybinds.Duplicate));
+			options.appendChild(optionButton("Duplicate with New File", "copy", () => duplicateNode(node, true), settings.keybinds.DuplicateNewFile));
+		} else {
+			options.appendChild(optionButton("Duplicate", "copy", () => duplicateNode(node), settings.keybinds.Duplicate));
 		}
 		options.appendChild(optionButton("Delete", "trash", () => confirmDelete(node)));
 		options.appendChild(optionButton("More Actions", "ellipsis", () => openNodeMenu(node), "Shift+F10"));
@@ -1609,7 +1625,7 @@
 		const binds = [
 			["Delete", keybind(settings.keybinds.Delete)],
 			["Duplicate", keybind(settings.keybinds.Duplicate)],
-			["Duplicate (Link)", keybind(settings.keybinds.LinkedDuplicate)],
+			["Duplicate Task with New File", keybind(settings.keybinds.DuplicateNewFile)],
 			["Edit Task", keybind(settings.keybinds.Edit)],
 			["Add Node", keybind(settings.keybinds.AddNode)],
 			["Help", keybind(settings.keybinds.Help)],
@@ -1688,12 +1704,12 @@
 	// The delete confirmation is a VS Code modal dialog
 	function confirmDelete(node) {
 		let text = "Are you sure you want to delete " + (isActiveRoot(node) ? tree.name : node.name) + "?";
-		if (node.type === "Task" && !node.link) {
-			text += " Its task file is kept.";
-			const linked = tree.nodes.filter((other) => other.link === node.id).length;
-			if (linked > 0) {
-				text += " " + linked + " linked task(s) will get their own task file.";
-			}
+		const task = node.type === "Task" ? taskOf(node) : undefined;
+		if (task) {
+			const others = tree.nodes.filter((other) => other !== node && other.type === "Task" && other.task === task.id).length;
+			text += others > 0
+				? " Other tasks still use its task file \"" + fileName(task.path) + "\"."
+				: " No other task in this tree uses its task file \"" + fileName(task.path) + "\". The file stays, and the Explorer marks it as unused.";
 		}
 		vscode.postMessage({ type: "confirmDelete", nodeId: node.id, text: text });
 	}
@@ -1712,7 +1728,6 @@
 			beetreesCanConnect: node.type !== "Comment" && max !== 0,
 			beetreesHasParent: !!parentOf(node.id),
 			beetreesIsTask: node.type === "Task",
-			beetreesCanDuplicate: !node.link,
 			beetreesCanEdit: node.type === "Task" || node.type === "Tree",
 			preventDefaultContextMenuItems: true
 		});
@@ -1733,11 +1748,11 @@
 		if (ctx.beetreesCanEdit) {
 			actions.push({ label: "$(edit) " + (node.type === "Task" ? "Edit Task" : "Open Tree"), command: "editNode" });
 		}
-		if (ctx.beetreesCanDuplicate) {
-			actions.push({ label: "$(copy) Duplicate", command: "duplicateNode" });
-		}
 		if (ctx.beetreesIsTask) {
-			actions.push({ label: "$(link) Linked Duplicate", command: "linkedDuplicateNode" });
+			actions.push({ label: "$(file-symlink-file) Duplicate", description: "Uses the same task file", command: "duplicateNode" });
+			actions.push({ label: "$(copy) Duplicate with New File", description: "Uses a copy of the task file", command: "duplicateNodeNewFile" });
+		} else {
+			actions.push({ label: "$(copy) Duplicate", command: "duplicateNode" });
 		}
 		actions.push({ label: "$(trash) Delete", command: "deleteNode" });
 		vscode.postMessage({ type: "pickNodeAction", nodeId: node.id, title: node.name + ": Actions", items: actions });
@@ -1756,7 +1771,7 @@
 			return {
 				id: target.id,
 				label: target.name,
-				description: (target.link ? "Linked Task" : target.type) + (oldParent ? ", now a child of " + oldParent.name : "")
+				description: target.type + (oldParent ? ", now a child of " + oldParent.name : "")
 			};
 		});
 		vscode.postMessage({ type: "pickConnectTarget", nodeId: node.id, title: "Connect " + node.name + " To", items: items });
@@ -1855,9 +1870,9 @@
 				keyboardMode = true;
 				duplicateNode(node);
 				break;
-			case "linkedDuplicateNode":
+			case "duplicateNodeNewFile":
 				keyboardMode = true;
-				linkedDuplicateNode(node);
+				duplicateNode(node, true);
 				break;
 			case "editNode":
 				editNode(node);
@@ -2308,7 +2323,7 @@
 			event.preventDefault();
 			return;
 		}
-		const onHeader = target.closest(".header") && !target.closest("input");
+		const onHeader = target.closest(".header") && !target.closest("input, .task-link");
 		const onCommentTitle = target.closest(".comment-title");
 		if (target.closest(".dragger") || onHeader || onCommentTitle || target.classList.contains("node-bg")) {
 			const start = new Map();
@@ -2595,9 +2610,9 @@
 			if (node) {
 				duplicateNode(node);
 			}
-		} else if (matchesBind(key, binds.LinkedDuplicate)) {
+		} else if (matchesBind(key, binds.DuplicateNewFile)) {
 			if (node) {
-				linkedDuplicateNode(node);
+				duplicateNode(node, true);
 			}
 		} else if (matchesBind(key, binds.Edit)) {
 			if (node) {

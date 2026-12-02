@@ -64,7 +64,7 @@ function getSettings() {
 	const config = vscode.workspace.getConfiguration("beetrees");
 	const viewport = config.get("referenceViewport") || {};
 	const keybinds = Object.assign(
-		{ Delete: "F", Duplicate: "G", LinkedDuplicate: "J", Edit: "K", AddNode: "Space", Help: "H" },
+		{ Delete: "F", Duplicate: "G", DuplicateNewFile: "J", Edit: "K", AddNode: "Space", Help: "H" },
 		config.get("keybinds") || {}
 	);
 	return {
@@ -97,6 +97,46 @@ async function exists(uri) {
 	} catch {
 		return false;
 	}
+}
+
+// The file of a task module. Its path is relative to the folder of the tree file.
+function taskUri(treeUri, task) {
+	return vscode.Uri.joinPath(treeUri, "..", task.path.replace(/\\/g, "/"));
+}
+
+// The text of a file: from its open document, so that unsaved changes are included, or from the disk
+async function readText(uri) {
+	const document = vscode.workspace.textDocuments.find((open) => open.uri.toString() === uri.toString());
+	if (document) {
+		return document.getText();
+	}
+	try {
+		return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8");
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The task files that the task nodes of a tree file use, by URI string.
+ * Empty if the text is not a tree.
+ */
+function usedTaskFiles(text, treeUri) {
+	const files = new Map();
+	let tree;
+	try {
+		tree = format.parseTree(text);
+	} catch {
+		return { name: undefined, files: files };
+	}
+	const used = new Set(tree.nodes.filter((node) => node.type === format.TASK_TYPE && node.task).map((node) => node.task));
+	for (const task of tree.tasks) {
+		if (used.has(task.id)) {
+			const uri = taskUri(treeUri, task);
+			files.set(uri.toString(), uri);
+		}
+	}
+	return { name: tree.name, files: files };
 }
 
 function validateTreeName(name) {
@@ -190,11 +230,135 @@ async function findTreeFile(name) {
 	return undefined;
 }
 
+function isTreeUri(uri) {
+	return uri.path.endsWith("/" + TREE_FILE);
+}
+
+/**
+ * Marks unused task files in the Explorer. A task file is unused when it is a Luau file in the
+ * folder of a tree (or in a subfolder) and no tree uses it. Rojo builds a folder with a
+ * default.project.json only from that project, so it ignores such a file too.
+ * The open documents of the trees are used, so the marks change before a save.
+ */
+class UnusedTaskFiles {
+	constructor() {
+		this.unused = new Map();
+		this.emitter = new vscode.EventEmitter();
+		this.onDidChangeFileDecorations = this.emitter.event;
+		this.timer = undefined;
+		this.running = Promise.resolve();
+	}
+
+	provideFileDecoration(uri) {
+		if (!this.unused.has(uri.toString())) {
+			return undefined;
+		}
+		const decoration = new vscode.FileDecoration("∅", "Unused task file: no behavior tree uses it", new vscode.ThemeColor("list.warningForeground"));
+		decoration.propagate = true;
+		return decoration;
+	}
+
+	schedule() {
+		clearTimeout(this.timer);
+		this.timer = setTimeout(() => {
+			this.running = this.running
+				.then(() => this.refresh())
+				.catch((error) => console.error("BeeTrees unused task files:", error));
+		}, 500);
+	}
+
+	async refresh() {
+		const trees = new Map();
+		for (const uri of await vscode.workspace.findFiles("**/" + TREE_FILE, "**/node_modules/**", 1000)) {
+			trees.set(uri.toString(), uri);
+		}
+		for (const document of vscode.workspace.textDocuments) {
+			if (isTreeUri(document.uri)) {
+				trees.set(document.uri.toString(), document.uri);
+			}
+		}
+
+		const used = new Set();
+		const folders = [];
+		for (const uri of trees.values()) {
+			const text = await readText(uri);
+			if (text === undefined) {
+				continue;
+			}
+			const result = usedTaskFiles(text, uri);
+			if (result.name === undefined) {
+				continue;
+			}
+			result.files.forEach((_, file) => used.add(file));
+			folders.push(vscode.Uri.joinPath(uri, ".."));
+		}
+
+		const unused = new Map();
+		for (const folder of folders) {
+			const files = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*.{lua,luau}"), "**/node_modules/**");
+			for (const file of files) {
+				if (!used.has(file.toString())) {
+					unused.set(file.toString(), file);
+				}
+			}
+		}
+
+		const changed = [];
+		for (const [key, uri] of unused) {
+			if (!this.unused.has(key)) {
+				changed.push(uri);
+			}
+		}
+		for (const [key, uri] of this.unused) {
+			if (!unused.has(key)) {
+				changed.push(uri);
+			}
+		}
+		this.unused = unused;
+		if (changed.length > 0) {
+			this.emitter.fire(changed);
+		}
+	}
+
+	register(context) {
+		const schedule = () => this.schedule();
+		const watcher = vscode.workspace.createFileSystemWatcher("**/{" + TREE_FILE + ",*.lua,*.luau}");
+		context.subscriptions.push(
+			this.emitter,
+			vscode.window.registerFileDecorationProvider(this),
+			watcher,
+			watcher.onDidCreate(schedule),
+			watcher.onDidDelete(schedule),
+			watcher.onDidChange((uri) => {
+				if (isTreeUri(uri)) {
+					schedule();
+				}
+			}),
+			vscode.workspace.onDidChangeTextDocument((event) => {
+				if (isTreeUri(event.document.uri) && event.contentChanges.length > 0) {
+					schedule();
+				}
+			}),
+			// A tree that closes without a save goes back to its text on the disk
+			vscode.workspace.onDidCloseTextDocument((document) => {
+				if (isTreeUri(document.uri)) {
+					schedule();
+				}
+			}),
+			vscode.workspace.onDidCreateFiles(schedule),
+			vscode.workspace.onDidDeleteFiles(schedule),
+			vscode.workspace.onDidRenameFiles(schedule),
+			{ dispose: () => clearTimeout(this.timer) }
+		);
+		schedule();
+	}
+}
+
 // Commands that the webview runs on the focused node, or on the node of a context menu
 const WEBVIEW_COMMANDS = [
 	"addNode", "showHelp", "zoomIn", "zoomOut", "fitTree",
 	"connectTo", "disconnect", "moveNode", "resizeNode",
-	"duplicateNode", "linkedDuplicateNode", "editNode", "deleteNode", "nodeActions"
+	"duplicateNode", "duplicateNodeNewFile", "editNode", "deleteNode", "nodeActions"
 ];
 
 const ACCESSIBILITY_HELP = [
@@ -313,11 +477,10 @@ class TreeEditorProvider {
 			session.panel.webview.postMessage({ type: "problems", problems: [] });
 			return;
 		}
-		const folder = vscode.Uri.joinPath(document.uri, "..");
 		const missingTaskFiles = new Set();
-		for (const node of tree.nodes) {
-			if (node.type === "Task" && !node.link && node.task && node.task.path && !(await exists(vscode.Uri.joinPath(folder, node.task.path)))) {
-				missingTaskFiles.add(node.id);
+		for (const task of tree.tasks) {
+			if (!(await exists(taskUri(document.uri, task)))) {
+				missingTaskFiles.add(task.id);
 			}
 		}
 		const treeNames = await cachedTreeNames();
@@ -628,7 +791,8 @@ class TreeEditorProvider {
 
 	/**
 	 * Writes the tree from the webview into the document.
-	 * Makes a task file for each task node that does not have one.
+	 * Makes a task file for each task node that does not have one. A node from
+	 * "Duplicate with New File" gets a copy of the file of the original task.
 	 */
 	async applyTree(session, tree, editId) {
 		const document = session.document;
@@ -642,42 +806,57 @@ class TreeEditorProvider {
 			previous = undefined;
 		}
 
-		// The webview never changes the path of a task file, but its copy of the tree can be old,
-		// for example just after a rename of a task file. So the paths come from the document.
+		// The webview never changes the task modules, but its copy of the tree can be old,
+		// for example just after a rename of a task file. So the modules come from the document.
+		// A module that only the webview has, for example after a change of the text at the same time, is kept.
 		let current;
 		try {
 			current = format.parseTree(document.getText());
 		} catch {
 			current = undefined;
 		}
-		if (current) {
-			const currentPaths = new Map(current.nodes.filter((node) => node.task && node.task.path).map((node) => [node.id, node.task.path]));
-			for (const node of tree.nodes) {
-				if (node.task && node.task.path && currentPaths.has(node.id)) {
-					node.task.path = currentPaths.get(node.id);
-				}
+		const tasks = current ? current.tasks.slice() : [];
+		const taskById = new Map(tasks.map((task) => [task.id, task]));
+		for (const task of tree.tasks || []) {
+			if (!taskById.has(task.id)) {
+				tasks.push(task);
+				taskById.set(task.id, task);
 			}
 		}
+		tree.tasks = tasks;
 
-		const ids = new Set(tree.nodes.map((node) => node.id));
-		const usedPaths = new Set(tree.nodes.filter((node) => node.task && node.task.path).map((node) => node.task.path.toLowerCase()));
+		const usedPaths = new Set(tasks.map((task) => task.path.replace(/\\/g, "/").toLowerCase()));
 		for (const node of tree.nodes) {
-			if (node.link && !ids.has(node.link)) {
-				node.link = undefined;
-			}
-			if (node.type !== "Task" || node.link || (node.task && node.task.path)) {
+			const copyFrom = node.copyTaskFrom ? taskById.get(node.copyTaskFrom) : undefined;
+			delete node.copyTaskFrom;
+			if (node.type !== format.TASK_TYPE || node.task) {
 				continue;
 			}
+			let content = TASK_TEMPLATE;
+			let extension = settings.taskFileExtension;
+			if (copyFrom) {
+				const text = await readText(taskUri(document.uri, copyFrom));
+				if (text !== undefined) {
+					content = text;
+				}
+				const match = /\.[^./\\]+$/.exec(copyFrom.path);
+				if (match) {
+					extension = match[0];
+				}
+			}
 			const base = (node.name.replace(INVALID_FILE_CHARACTERS, "_") || "Task");
-			let fileName = base + settings.taskFileExtension;
+			let fileName = base + extension;
 			let counter = 2;
 			while (usedPaths.has(fileName.toLowerCase()) || await exists(vscode.Uri.joinPath(folder, fileName))) {
-				fileName = base + "_" + counter + settings.taskFileExtension;
+				fileName = base + "_" + counter + extension;
 				counter++;
 			}
 			usedPaths.add(fileName.toLowerCase());
-			await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, fileName), Buffer.from(TASK_TEMPLATE, "utf8"));
-			node.task = { path: fileName };
+			await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, fileName), Buffer.from(content, "utf8"));
+			const task = { id: format.newId(), path: fileName, attributes: {}, extra: {} };
+			tasks.push(task);
+			taskById.set(task.id, task);
+			node.task = task.id;
 		}
 
 		const text = format.serializeTree(tree, previous);
@@ -696,28 +875,18 @@ class TreeEditorProvider {
 		}
 	}
 
-	findTaskNode(tree, nodeId) {
-		const byId = new Map(tree.nodes.map((node) => [node.id, node]));
-		let node = byId.get(nodeId);
-		const visited = new Set();
-		while (node && node.link && !visited.has(node.id)) {
-			visited.add(node.id);
-			node = byId.get(node.link);
-		}
-		return node;
-	}
-
 	async openTask(document, nodeId) {
 		const tree = format.parseTree(document.getText());
-		const node = this.findTaskNode(tree, nodeId);
-		if (!node || !node.task || !node.task.path) {
-			vscode.window.showWarningMessage("BeeTrees: This task has no task file yet. Save the tree, then try again.");
+		const node = tree.nodes.find((other) => other.id === nodeId);
+		const task = node && node.task ? tree.tasks.find((other) => other.id === node.task) : undefined;
+		if (!task) {
+			vscode.window.showWarningMessage("BeeTrees: This task has no task file.");
 			return;
 		}
-		const uri = vscode.Uri.joinPath(document.uri, "..", node.task.path);
+		const uri = taskUri(document.uri, task);
 		if (!(await exists(uri))) {
 			const answer = await vscode.window.showWarningMessage(
-				"The task file \"" + node.task.path + "\" does not exist. Make it from the task template?",
+				"The task file \"" + task.path + "\" does not exist. Make it from the task template?",
 				{ modal: true },
 				"Make File"
 			);
@@ -944,6 +1113,8 @@ function activate(context) {
 	const diagnostics = vscode.languages.createDiagnosticCollection("beetrees");
 	context.subscriptions.push(diagnostics);
 	const provider = new TreeEditorProvider(context, diagnostics);
+	// Marks the task files that no tree uses in the Explorer
+	new UnusedTaskFiles().register(context);
 	for (const command of WEBVIEW_COMMANDS) {
 		context.subscriptions.push(vscode.commands.registerCommand("beetrees." + command, (arg) => provider.runWebviewCommand(command, arg)));
 	}

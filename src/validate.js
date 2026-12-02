@@ -32,13 +32,14 @@ function isBlank(value) {
  * @param tree The parsed tree (format.parseTree).
  * @param options.treeNames A Set of the tree names in the workspace, or undefined to skip that check.
  * @param options.duplicateTreeNames A Set of the tree names that more than one tree in the workspace uses, or undefined to skip that check.
- * @param options.missingTaskFiles A Set of the IDs of the task nodes whose task file does not exist.
+ * @param options.missingTaskFiles A Set of the IDs of the task modules (tree.tasks) whose file does not exist.
  * @returns A list of { nodeId, severity: "error" | "warning", message }. nodeId is null for a problem of the full tree.
  */
 function validateTree(tree, options) {
 	options = options || {};
 	const problems = [];
 	const byId = new Map(tree.nodes.map((node) => [node.id, node]));
+	const tasks = new Map((tree.tasks || []).map((task) => [task.id, task]));
 	const add = (node, severity, message) => problems.push({ nodeId: node ? node.id : null, severity: severity, message: message });
 	const children = (node) => node.outputs.filter((id) => byId.has(id));
 
@@ -73,8 +74,13 @@ function validateTree(tree, options) {
 			add(node, "warning", "Enter the Key that this query reads.");
 		}
 
-		if (options.missingTaskFiles && options.missingTaskFiles.has(node.id)) {
-			add(node, "error", "The task file \"" + node.task.path + "\" does not exist.");
+		if (node.type === "Task") {
+			const task = node.task ? tasks.get(node.task) : undefined;
+			if (!task) {
+				add(node, "error", "This task has no task file.");
+			} else if (options.missingTaskFiles && options.missingTaskFiles.has(task.id)) {
+				add(node, "error", "The task file \"" + task.path + "\" does not exist.");
+			}
 		}
 	}
 

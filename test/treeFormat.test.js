@@ -20,12 +20,16 @@ function buildRoundTrip() {
 	const tree = format.parseTree(createdText);
 	const root = tree.nodes[0];
 	const sequence = { id: "bt-seq", name: "Node2", type: "Sequence", position: [0.5, 0, 0.51, 0], size: [260, 92], outputs: [], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} };
-	const task = { id: "bt-task", name: "Attack", type: "Task", position: [0.49, 0, 0.52, 0], size: [260, 92], outputs: [], params: {}, index: 0, task: { path: "Attack.luau" }, weight: 5, attributes: {}, folderExtra: {}, extra: {} };
-	const linked = { id: "bt-link", name: "Attack2", type: "Task", position: [0.51, 0, 0.52, 0], size: [260, 92], outputs: [], params: {}, index: 0, link: "bt-task", attributes: {}, folderExtra: {}, extra: {} };
+	const task = { id: "bt-task", name: "Attack", type: "Task", position: [0.49, 0, 0.52, 0], size: [260, 92], outputs: [], params: {}, index: 0, task: "bt-module", weight: 5, attributes: {}, folderExtra: {}, extra: {} };
+	const linked = { id: "bt-link", name: "Attack", type: "Task", position: [0.51, 0, 0.52, 0], size: [260, 92], outputs: [], params: {}, index: 0, task: "bt-module", attributes: {}, folderExtra: {}, extra: {} };
 	const repeat = { id: "bt-rep", name: "Node5", type: "Repeat", position: [0.52, 0, 0.52, 0], size: [260, 148], outputs: [], params: { Count: { className: "NumberValue", value: 3 }, BreakOnFail: { className: "BoolValue", value: false } }, index: 0, attributes: {}, folderExtra: {}, extra: {} };
 	root.outputs = ["bt-seq"];
 	sequence.outputs = ["bt-task", "bt-link", "bt-rep"];
 	tree.nodes.push(sequence, task, linked, repeat);
+	tree.tasks.push(
+		{ id: "bt-module", path: "Attack.luau", attributes: {}, extra: {} },
+		{ id: "bt-unused", path: "Unused.luau", attributes: {}, extra: {} }
+	);
 
 	const text = format.serializeTree(tree, createdJson);
 	return { text: text, json: JSON.parse(text) };
@@ -46,10 +50,14 @@ test("A tree with every kind of data is saved correctly", () => {
 	assert.strictEqual(nodes.Node2.$attributes.Rojo_Id, "bt-seq");
 	assert.deepStrictEqual(Object.keys(nodes.Node2.Outputs).filter((k) => !k.startsWith("$")), ["1", "2", "3"]);
 	assert.strictEqual(nodes.Node2.Outputs["3"].$attributes.Rojo_Target_Value, "bt-rep");
-	assert.deepStrictEqual(nodes.Attack.Attack, { $path: "Attack.luau" }, "Task module has the node name");
+	assert.strictEqual(nodes.Attack.Type.$properties.Value, "External Task", "A task is an External Task in the file");
+	assert.strictEqual(nodes.Attack.Parameters.Source.$attributes.Rojo_Target_Value, "bt-module");
 	assert.strictEqual(nodes.Attack.Weight.$properties.Value, 5);
-	assert.strictEqual(nodes.Attack2.Link.$attributes.Rojo_Target_Value, "bt-task");
-	assert.strictEqual(nodes.Attack2.Attack2, undefined, "Linked task has no module");
+	assert.strictEqual(nodes.Attack_2.Parameters.Source.$attributes.Rojo_Target_Value, "bt-module", "Two tasks can use the same module");
+	assert.strictEqual(nodes.Attack.Attack, undefined, "The node folder has no module");
+	const tasks = buildRoundTrip().json.tree.Tasks;
+	assert.deepStrictEqual(tasks.Attack, { $path: "Attack.luau", $attributes: { Rojo_Id: "bt-module" } }, "The module key is the file name");
+	assert.strictEqual(tasks.Unused, undefined, "A module that no task uses is not kept");
 	assert.strictEqual(nodes.Node5.Parameters.Count.$className, "NumberValue");
 	assert.strictEqual(nodes.Node5.Parameters.BreakOnFail.$properties.Value, false);
 	assert.strictEqual(nodes.Node5.Parameters.Index.$properties.Value, 5);
@@ -62,7 +70,9 @@ test("Parsing the output again gives the same text", () => {
 	const again = format.parseTree(text);
 	assert.strictEqual(format.serializeTree(again, json), text);
 	assert.deepStrictEqual(again.nodes.find((n) => n.id === "bt-seq").outputs, ["bt-task", "bt-link", "bt-rep"]);
-	assert.strictEqual(again.nodes.find((n) => n.id === "bt-link").link, "bt-task");
+	assert.strictEqual(again.nodes.find((n) => n.id === "bt-link").type, "Task");
+	assert.strictEqual(again.nodes.find((n) => n.id === "bt-link").task, "bt-module");
+	assert.deepStrictEqual(again.tasks.map((task) => [task.id, task.key, task.path]), [["bt-module", "Attack", "Attack.luau"]]);
 });
 
 test("Data that the editor does not know about is kept", () => {
@@ -95,8 +105,10 @@ test("Files that are not trees are refused", () => {
 test("Node names do not have to be unique: the folder key is unique, and an attribute keeps the shown name", () => {
 	const tree = format.createTree("Names");
 	const make = (id, name, extra) => Object.assign({ id: id, name: name, type: "Task", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} }, extra || {});
-	tree.nodes.push(make("bt-a1", "Attack", { task: { path: "Attack.luau" } }));
-	tree.nodes.push(make("bt-a2", "Attack", { task: { path: "Attack_2.luau" } }));
+	tree.nodes.push(make("bt-a1", "Attack", { task: "bt-m1" }));
+	tree.nodes.push(make("bt-a2", "Attack", { task: "bt-m2" }));
+	tree.tasks.push({ id: "bt-m1", path: "Attack.luau" }, { id: "bt-m2", path: "Tasks/Attack.luau" }, { id: "bt-m3", path: "$odd.lua" });
+	tree.nodes.push(make("bt-a3", "Odd", { task: "bt-m3" }));
 	tree.nodes.push(make("bt-type", "Type"));
 	tree.nodes.push(make("bt-dollar", "$weird"));
 	const json = JSON.parse(format.serializeTree(tree));
@@ -104,14 +116,14 @@ test("Node names do not have to be unique: the folder key is unique, and an attr
 	assert.ok(folders.Attack && folders.Attack_2, "Two nodes with the same name get different keys");
 	assert.strictEqual(folders.Attack.$attributes.BeeTrees_Name, undefined, "No attribute when the name is the key");
 	assert.strictEqual(folders.Attack_2.$attributes.BeeTrees_Name, "Attack");
-	assert.deepStrictEqual(folders.Attack_2.Attack_2, { $path: "Attack_2.luau" }, "The task module has the folder key");
-	assert.ok(folders.Type_2 && folders.Type_2.$attributes.BeeTrees_Name === "Type", "A reserved name gets another key");
+	assert.deepStrictEqual(Object.keys(json.tree.Tasks).filter((key) => key !== "$className"), ["Attack", "Attack_2", "_$odd"], "Module keys are unique and do not start with $");
+	assert.ok(folders.Type && !folders.Type.$attributes.BeeTrees_Name, "A node can have the name of a child of a node folder");
 	assert.ok(folders._$weird && folders._$weird.$attributes.BeeTrees_Name === "$weird", "A name with $ gets another key");
 	assert.ok(folders.Root && !folders.Root.$attributes.BeeTrees_Name, "The active root keeps the key Root");
 
 	// The names come back, and the attribute does not show in the node attributes
 	const parsed = format.parseTree(JSON.stringify(json));
-	assert.deepStrictEqual(parsed.nodes.map((node) => node.name), ["Root", "Attack", "Attack", "Type", "$weird"]);
+	assert.deepStrictEqual(parsed.nodes.map((node) => node.name), ["Root", "Attack", "Attack", "Odd", "Type", "$weird"]);
 	assert.ok(parsed.nodes.every((node) => node.attributes.BeeTrees_Name === undefined));
 
 	// Keys stay stable: a rename of the first "Attack" does not move the key of the second
@@ -124,26 +136,37 @@ test("Node names do not have to be unique: the folder key is unique, and an attr
 	assert.strictEqual(format.serializeTree(format.parseTree(text), JSON.parse(text)), text);
 });
 
-test("Parameters without a plain value, such as the Source of an External Task, stay after a save", () => {
-	const tree = format.createTree("External");
-	tree.nodes.push({ id: "bt-ext", name: "Attack", type: "External Task", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} });
+test("Parameters without a plain value, such as an ObjectValue, stay after a save", () => {
+	const tree = format.createTree("Extra");
+	tree.nodes.push({ id: "bt-seq", name: "Node2", type: "Sequence", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} });
 	const json = JSON.parse(format.serializeTree(tree));
-	const source = { $className: "ObjectValue", $attributes: { Rojo_Target_Value: "bt-module" } };
-	json.tree.Nodes.Attack.Parameters.Source = source;
-	json.tree.Nodes.Attack.Parameters.$attributes = { Custom: true };
+	const target = { $className: "ObjectValue", $attributes: { Rojo_Target_Value: "bt-other" } };
+	json.tree.Nodes.Node2.Parameters.Target = target;
+	json.tree.Nodes.Node2.Parameters.$attributes = { Custom: true };
 	const text = JSON.stringify(json);
 
 	// An edit in the editor: the webview changes a normal parameter and sends the tree back
 	const parsed = format.parseTree(text);
-	const node = parsed.nodes.find((n) => n.id === "bt-ext");
-	assert.strictEqual(node.params.Source, undefined, "The reference is not shown as a normal parameter");
+	const node = parsed.nodes.find((n) => n.id === "bt-seq");
+	assert.strictEqual(node.params.Target, undefined, "The reference is not shown as a normal parameter");
 	node.params.Extra = { className: "StringValue", value: "x" };
-	const saved = JSON.parse(format.serializeTree(JSON.parse(JSON.stringify(parsed)), json)).tree.Nodes.Attack.Parameters;
-	assert.deepStrictEqual(saved.Source, source);
+	const saved = JSON.parse(format.serializeTree(JSON.parse(JSON.stringify(parsed)), json)).tree.Nodes.Node2.Parameters;
+	assert.deepStrictEqual(saved.Target, target);
 	assert.deepStrictEqual(saved.$attributes, { Custom: true });
 	assert.strictEqual(saved.Extra.$properties.Value, "x");
 
-	// Nodes from an older webview, without paramsExtra, still save
+	// Nodes without paramsExtra still save
 	delete node.paramsExtra;
 	assert.doesNotThrow(() => format.serializeTree(parsed, json));
+});
+
+test("A Source parameter is a task reference only on a task", () => {
+	const tree = format.createTree("Source");
+	tree.nodes.push({ id: "bt-seq", name: "Node2", type: "Sequence", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} });
+	const json = JSON.parse(format.serializeTree(tree));
+	const source = { $className: "ObjectValue", $attributes: { Rojo_Target_Value: "bt-x" } };
+	json.tree.Nodes.Node2.Parameters.Source = source;
+	const parsed = format.parseTree(JSON.stringify(json));
+	assert.strictEqual(parsed.nodes.find((n) => n.id === "bt-seq").task, undefined);
+	assert.deepStrictEqual(JSON.parse(format.serializeTree(parsed, json)).tree.Nodes.Node2.Parameters.Source, source);
 });
