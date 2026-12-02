@@ -239,6 +239,7 @@ dd {
 	stroke: transparent;
 	stroke-width: 18;
 	pointer-events: stroke;
+	cursor: pointer;
 }
 
 .line-stroke {
@@ -260,6 +261,16 @@ dd {
 
 .line:hover .line-arrow {
 	fill: var(--line-hover);
+}
+
+/* A selected line (click, Shift+click for more). The selection color wins over the hover color. */
+.line.selected .line-stroke {
+	stroke: var(--focus);
+	stroke-width: 5;
+}
+
+.line.selected .line-arrow {
+	fill: var(--focus);
 }
 
 .temp-line .line-stroke {
@@ -489,6 +500,7 @@ dd {
 
 .input-port {
 	top: -8px;
+	cursor: crosshair;
 }
 
 .output-port {
@@ -499,6 +511,31 @@ dd {
 .port:hover {
 	transform: scale(1.25);
 	background: var(--vscode-button-hoverBackground);
+}
+
+/* The port that gets the connection when the mouse is released (or clicked) now */
+.port.connect-target {
+	transform: scale(1.5);
+	background: var(--vscode-button-hoverBackground);
+	box-shadow: 0 0 0 2px var(--focus);
+	animation: port-pulse 1s ease-out infinite;
+}
+
+/* During a pending connection: a port that can not get the connection */
+.port.connect-blocked {
+	background: var(--vscode-disabledForeground);
+	opacity: 0.4;
+	transform: none;
+}
+
+/* Reduced motion stops the pulse; the larger port and the ring stay */
+@keyframes port-pulse {
+	from {
+		box-shadow: 0 0 0 2px var(--focus), 0 0 0 2px var(--focus);
+	}
+	to {
+		box-shadow: 0 0 0 2px var(--focus), 0 0 0 12px transparent;
+	}
 }
 
 .options {
@@ -1090,10 +1127,29 @@ dd {
 		fill: Highlight;
 	}
 
+	.line.selected .line-stroke {
+		stroke: Highlight;
+	}
+
+	.line.selected .line-arrow {
+		fill: Highlight;
+	}
+
 	.port {
 		forced-color-adjust: none;
 		background: ButtonText;
 		border-color: Canvas;
+	}
+
+	.port.connect-blocked {
+		background: GrayText;
+		opacity: 1;
+	}
+
+	.port.connect-target {
+		background: Highlight;
+		box-shadow: 0 0 0 2px Highlight;
+		animation: none;
 	}
 
 	.size-dragger {

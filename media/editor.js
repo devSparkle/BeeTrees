@@ -80,6 +80,10 @@
 	let problems = new Map();
 	// A line that was dropped on empty canvas: Add Node then makes the child at the drop point
 	let connectDrop = null;
+	// A connection that started with a click on a port, not a drag: the next click ends it ({ from, to })
+	let linking = null;
+	// The selected lines, as "parentId>childId" keys. Delete, F or Backspace deletes them.
+	const selectedLines = new Set();
 
 	// ---------------------------------------------------------------
 	// Helpers
@@ -371,6 +375,17 @@
 
 	function disconnect(parent, child) {
 		parent.outputs = parent.outputs.filter((id) => id !== child.id);
+	}
+
+	// The same rules as connect, without changes or messages
+	function canConnect(from, to) {
+		if (!from || !to || from === to) {
+			return false;
+		}
+		if (info(from).MaxOutputs === 0 || from.type === "Comment" || to.type === "Comment" || to.type === "Root") {
+			return false;
+		}
+		return !from.outputs.includes(to.id) && !descendants(to).has(from);
 	}
 
 	function connect(from, to) {
@@ -698,6 +713,7 @@
 			els.nodes.appendChild(gui);
 		}
 		applyProblems();
+		markBlockedPorts();
 		renderLines();
 		applyCamera();
 		restoreFocus(focus);
@@ -1143,6 +1159,7 @@
 			weightInputs.set(input.dataset.child, input);
 		}
 		const usedWeights = new Set();
+		const existingLines = new Set();
 
 		for (const parent of tree.nodes) {
 			for (const childId of parent.outputs) {
@@ -1152,7 +1169,9 @@
 				}
 				const path = curvePath(outputPoint(parent), inputPoint(child));
 				const group = document.createElementNS(SVG_NS, "g");
-				group.setAttribute("class", "line");
+				const key = lineKey(parent.id, child.id);
+				existingLines.add(key);
+				group.setAttribute("class", selectedLines.has(key) ? "line selected" : "line");
 				group.dataset.parent = parent.id;
 				group.dataset.child = child.id;
 				const hit = document.createElementNS(SVG_NS, "path");
@@ -1190,6 +1209,60 @@
 				input.remove();
 			}
 		}
+		// A deleted connection is not selected
+		for (const key of selectedLines) {
+			if (!existingLines.has(key)) {
+				selectedLines.delete(key);
+			}
+		}
+	}
+
+	function lineKey(parentId, childId) {
+		return parentId + ">" + childId;
+	}
+
+	// shift: add the line to the selection, or remove it. Else only this line is selected.
+	function selectLine(line, shift) {
+		const key = lineKey(line.dataset.parent, line.dataset.child);
+		if (!shift) {
+			selectedLines.clear();
+			selectedLines.add(key);
+		} else if (selectedLines.has(key)) {
+			selectedLines.delete(key);
+		} else {
+			selectedLines.add(key);
+		}
+		renderLines();
+		const count = selectedLines.size;
+		announce(count === 0 ? "No lines selected" : count + (count === 1 ? " line selected" : " lines selected"), true);
+	}
+
+	function clearLineSelection() {
+		if (selectedLines.size === 0) {
+			return;
+		}
+		selectedLines.clear();
+		renderLines();
+	}
+
+	function deleteSelectedLines() {
+		let count = 0;
+		for (const key of selectedLines) {
+			const [parentId, childId] = key.split(">");
+			const parent = getNode(parentId);
+			const child = getNode(childId);
+			if (parent && child && parent.outputs.includes(child.id)) {
+				disconnect(parent, child);
+				count += 1;
+			}
+		}
+		selectedLines.clear();
+		if (count > 0) {
+			commit();
+			announce("Deleted " + count + (count === 1 ? " line" : " lines"), true);
+		} else {
+			renderLines();
+		}
 	}
 
 	function buildWeight(child) {
@@ -1222,7 +1295,69 @@
 		return box;
 	}
 
-	function drawTemporaryLine(from, worldPoint) {
+	// The port that gets the connection if the mouse is released (or clicked) now
+	let connectTargetPort = null;
+
+	function clearConnectTarget() {
+		if (connectTargetPort) {
+			connectTargetPort.classList.remove("connect-target");
+			connectTargetPort = null;
+		}
+	}
+
+	// The connection that is not complete ({ from, to }), from a drag or from a click on a port, or null
+	function pendingConnection() {
+		if (interaction && interaction.kind === "connect") {
+			return interaction;
+		}
+		return linking;
+	}
+
+	// Grays out each port that the pending connection can not go to. The start port and the ports
+	// that can get the connection stay normal.
+	function markBlockedPorts() {
+		const pending = pendingConnection();
+		for (const port of els.nodes.querySelectorAll(".port")) {
+			let blocked = false;
+			if (pending) {
+				const node = nodeFromElement(port);
+				const isInput = port.classList.contains("input-port");
+				if (pending.from) {
+					blocked = !(node === pending.from && !isInput) && !(isInput && canConnect(pending.from, node));
+				} else {
+					blocked = !(node === pending.to && isInput) && !(!isInput && canConnect(node, pending.to));
+				}
+			}
+			port.classList.toggle("connect-blocked", blocked);
+		}
+	}
+
+	// Marks the port of the node under the mouse when the connection can go there. Returns that node, or null.
+	function updateConnectTarget(from, to, under) {
+		const node = nodeFromElement(under);
+		const valid = node && (from ? canConnect(from, node) : canConnect(node, to));
+		const gui = valid ? guiById(node.id) : null;
+		const port = gui ? gui.querySelector(from ? ".input-port" : ".output-port") : null;
+		if (port !== connectTargetPort) {
+			clearConnectTarget();
+			if (port) {
+				port.classList.add("connect-target");
+				connectTargetPort = port;
+			}
+		}
+		return port ? node : null;
+	}
+
+	// Draws the line of a connection that is not complete, from the mouse position or, if the connection
+	// can go to the node under the mouse, to the port of that node
+	function drawConnectPreview(from, to, clientX, clientY) {
+		const target = updateConnectTarget(from, to, document.elementFromPoint(clientX, clientY));
+		drawTemporaryLine(from, to, screenToWorld(clientX, clientY), target);
+	}
+
+	// from: the parent node, or null when the drag started at the input port of "to"
+	// target: the node at the other end, if the line snaps to its port
+	function drawTemporaryLine(from, to, worldPoint, target) {
 		let temp = els.lines.querySelector(".temp-line");
 		if (!temp) {
 			temp = document.createElementNS(SVG_NS, "g");
@@ -1235,7 +1370,14 @@
 			temp.appendChild(arrow);
 			els.lines.appendChild(temp);
 		}
-		const path = curvePath(outputPoint(from), { x: worldPoint.x, y: worldPoint.y - 6 });
+		let path;
+		if (target) {
+			path = from ? curvePath(outputPoint(from), inputPoint(target)) : curvePath(outputPoint(target), inputPoint(to));
+		} else if (from) {
+			path = curvePath(outputPoint(from), { x: worldPoint.x, y: worldPoint.y - 6 });
+		} else {
+			path = curvePath(worldPoint, inputPoint(to));
+		}
 		temp.children[0].setAttribute("d", path.d);
 		temp.children[1].setAttribute("d", path.arrow);
 	}
@@ -1293,7 +1435,9 @@
 		const fromCommand = source === "command";
 		// A child can not be a Root or a Comment
 		for (const item of els.quickAddList.querySelectorAll(".quick-item")) {
-			item.hidden = connectDrop !== null && (item.dataset.category === "Root" || item.dataset.category === "Comment");
+			item.hidden = connectDrop !== null && (connectDrop.from
+				? item.dataset.category === "Root" || item.dataset.category === "Comment"
+				: item.dataset.category === "Comment" || item.dataset.maxOutputs === "0");
 		}
 		for (const group of els.quickAddList.querySelectorAll(".quick-group")) {
 			group.hidden = !group.querySelector(".quick-item:not([hidden])");
@@ -1363,6 +1507,9 @@
 	function buildQuickItem(nodeInfo) {
 		const item = el("button", "quick-item");
 		item.dataset.category = nodeInfo.Type;
+		if (nodeInfo.MaxOutputs !== undefined) {
+			item.dataset.maxOutputs = String(nodeInfo.MaxOutputs);
+		}
 		const itemIcon = el("span", "quick-icon");
 		itemIcon.appendChild(icon(nodeInfo.Icon));
 		item.appendChild(itemIcon);
@@ -1382,7 +1529,10 @@
 			// A click from the keyboard has no mouse position (detail is 0)
 			const fromKeyboard = event.detail === 0;
 			let at;
-			if (drop) {
+			if (drop && drop.to) {
+				// The bottom center of the new parent goes to the drop point
+				at = { x: drop.at.x - 130, y: drop.at.y - defaultHeight({ type: nodeInfo.Name, params: {} }) };
+			} else if (drop) {
 				// The top center of the new node goes to the drop point
 				at = { x: drop.at.x - 130, y: drop.at.y };
 			} else if (fromKeyboard && fromNode) {
@@ -1396,8 +1546,10 @@
 			}
 			const created = createNode(nodeInfo.Name, null, at);
 			let text = "Added " + created.name;
-			if (drop && tree.nodes.includes(drop.from) && connect(drop.from, created)) {
+			if (drop && drop.from && tree.nodes.includes(drop.from) && connect(drop.from, created)) {
 				text += " as a child of " + drop.from.name;
+			} else if (drop && drop.to && tree.nodes.includes(drop.to) && connect(created, drop.to)) {
+				text += " as the parent of " + drop.to.name;
 			}
 			// From a focused node, the new node becomes its child, if the node has a free output
 			if (fromKeyboard && fromNode) {
@@ -1474,7 +1626,8 @@
 				"• Drag the background or scroll to pan.\n" +
 				"• Ctrl+scroll, a trackpad pinch or the zoom buttons zoom. The \"beetrees.mouseWheel\" setting can make scroll zoom.\n" +
 				"• Drag a node onto the trash, or click its trash button, to delete it.\n" +
-				"• Drag from the bottom circle of a node to the top of another node to connect them.\n" +
+				"• Click a line to select it. Shift+click selects more lines. Delete, Backspace or the Delete keybind deletes the selected lines.\n" +
+				"• Drag from the bottom circle of a node to another node to connect them. Drag from the top circle to connect the node to a parent. You can also click a circle, then click the other node.\n" +
 				"• Release the line on empty canvas to add a new child there.\n" +
 				"• Right-click a node for its actions, for example \"Connect To...\".",
 			"Keyboard:\n" +
@@ -1729,6 +1882,33 @@
 		els.hint.hidden = true;
 	}
 
+	// A click on a port (WCAG 2.5.7): the line follows the mouse, and the next click ends the connection
+	function startLinking(from, to) {
+		linking = { from: from, to: to };
+		els.viewport.classList.add("placing");
+		const text = from
+			? "Click the child node for " + from.name + ", or click empty canvas to add one. Escape cancels."
+			: "Click the parent node for " + to.name + ", or click empty canvas to add one. Escape cancels.";
+		els.hintText.textContent = text;
+		els.hint.hidden = false;
+		announce(text, true);
+	}
+
+	function cancelLinking() {
+		if (!linking) {
+			return;
+		}
+		linking = null;
+		clearConnectTarget();
+		markBlockedPorts();
+		els.viewport.classList.remove("placing");
+		els.hint.hidden = true;
+		const temp = els.lines.querySelector(".temp-line");
+		if (temp && !connectDrop) {
+			temp.remove();
+		}
+	}
+
 	// ---------------------------------------------------------------
 	// Camera controls
 
@@ -1811,6 +1991,10 @@
 			cancelPlacing();
 			announce("Move canceled", true);
 		}
+		if (event.key === "Escape" && linking) {
+			cancelLinking();
+			announce("Connection canceled", true);
+		}
 	}, true);
 	window.addEventListener("pointerdown", () => {
 		keyboardMode = false;
@@ -1827,6 +2011,10 @@
 
 	function onTreeFocus(event) {
 		const gui = event.target.closest(".node");
+		if (gui) {
+			// Delete then goes to the node, not to lines that the user can not see as the target
+			clearLineSelection();
+		}
 		if (gui && gui.dataset.id !== currentId) {
 			const old = currentId ? guiById(currentId) : null;
 			if (old) {
@@ -2052,12 +2240,32 @@
 			}
 			return;
 		}
+		if (linking && event.button === 0) {
+			const current = linking;
+			cancelLinking();
+			event.preventDefault();
+			if (tree.nodes.includes(current.from || current.to)) {
+				finishConnect(current, target);
+			}
+			return;
+		}
 		if (event.button === 1 || (event.button === 0 && !target.closest(".node") && !target.closest(".weight"))) {
-			if (document.activeElement && isTyping(document.activeElement)) {
+			const line = event.button === 0 && target.closest ? target.closest(".line") : null;
+			if (document.activeElement && (isTyping(document.activeElement) || (line && document.activeElement.classList.contains("node")))) {
+				// Focus leaves the node, so Delete goes to the selected lines and not to the node
 				document.activeElement.blur();
 			}
 			closePopups();
-			interaction = { kind: "pan", lastX: event.clientX, lastY: event.clientY };
+			interaction = {
+				kind: "pan",
+				lastX: event.clientX,
+				lastY: event.clientY,
+				startMouse: { x: event.clientX, y: event.clientY },
+				moved: false,
+				line: line,
+				shift: event.shiftKey,
+				button: event.button
+			};
 			els.viewport.classList.add("panning");
 			els.viewport.setPointerCapture(event.pointerId);
 			event.preventDefault();
@@ -2071,7 +2279,16 @@
 			return;
 		}
 		if (target.closest(".output-port")) {
-			interaction = { kind: "connect", from: node };
+			interaction = { kind: "connect", from: node, to: null, startMouse: { x: event.clientX, y: event.clientY }, moved: false };
+			markBlockedPorts();
+			els.viewport.setPointerCapture(event.pointerId);
+			event.preventDefault();
+			return;
+		}
+		if (target.closest(".input-port")) {
+			// Reverse direction: the drag ends on the parent
+			interaction = { kind: "connect", from: null, to: node, startMouse: { x: event.clientX, y: event.clientY }, moved: false };
+			markBlockedPorts();
 			els.viewport.setPointerCapture(event.pointerId);
 			event.preventDefault();
 			return;
@@ -2105,11 +2322,17 @@
 	window.addEventListener("pointermove", (event) => {
 		mouse.x = event.clientX;
 		mouse.y = event.clientY;
+		if (linking && !interaction) {
+			drawConnectPreview(linking.from, linking.to, event.clientX, event.clientY);
+		}
 		if (!interaction) {
 			return;
 		}
 		switch (interaction.kind) {
 			case "pan": {
+				if (Math.abs(event.clientX - interaction.startMouse.x) + Math.abs(event.clientY - interaction.startMouse.y) >= 4) {
+					interaction.moved = true;
+				}
 				const tl = topLeft();
 				setTopLeft(tl.x + event.clientX - interaction.lastX, tl.y + event.clientY - interaction.lastY);
 				clampCamera();
@@ -2160,7 +2383,10 @@
 				break;
 			}
 			case "connect": {
-				drawTemporaryLine(interaction.from, screenToWorld(event.clientX, event.clientY));
+				if (Math.abs(event.clientX - interaction.startMouse.x) + Math.abs(event.clientY - interaction.startMouse.y) >= 4) {
+					interaction.moved = true;
+				}
+				drawConnectPreview(interaction.from, interaction.to, event.clientX, event.clientY);
 				break;
 			}
 		}
@@ -2180,6 +2406,18 @@
 		}
 
 		switch (current.kind) {
+			case "pan": {
+				// A click, not a pan: select the line, or clear the selection on empty canvas
+				if (current.moved || current.button !== 0) {
+					break;
+				}
+				if (current.line && current.line.isConnected) {
+					selectLine(current.line, current.shift);
+				} else if (!current.shift) {
+					clearLineSelection();
+				}
+				break;
+			}
 			case "drag": {
 				els.trash.hidden = true;
 				els.trash.classList.remove("hover");
@@ -2205,23 +2443,13 @@
 				}
 				break;
 			case "connect": {
-				const under = elementUnderMouse();
-				const target = nodeFromElement(under);
-				const onCanvas = !target && under && els.viewport.contains(under) && !under.closest(".weight");
-				if (onCanvas && els.quickAdd.hidden) {
-					// Dropped on empty canvas: Add Node opens there, and the new node becomes the child.
-					// The dashed line stays until Add Node closes.
-					connectDrop = { from: current.from, at: screenToWorld(mouse.x, mouse.y) };
-					toggleQuickAdd("drop");
+				if (!current.moved) {
+					// A click, not a drag: the connection continues until the next click
+					startLinking(current.from, current.to);
+					drawConnectPreview(current.from, current.to, mouse.x, mouse.y);
 					break;
 				}
-				const temp = els.lines.querySelector(".temp-line");
-				if (temp) {
-					temp.remove();
-				}
-				if (target && connect(current.from, target)) {
-					commit();
-				}
+				finishConnect(current, elementUnderMouse());
 				break;
 			}
 		}
@@ -2230,6 +2458,30 @@
 			const update = pendingUpdate;
 			pendingUpdate = null;
 			receiveUpdate(update);
+		}
+	}
+
+	// Ends a connection from a port at an element: a node connects, empty canvas opens Add Node
+	function finishConnect(current, under) {
+		clearConnectTarget();
+		markBlockedPorts();
+		const target = nodeFromElement(under);
+		const onCanvas = !target && under && els.viewport.contains(under) && !under.closest(".weight");
+		if (onCanvas && els.quickAdd.hidden) {
+			// Dropped on empty canvas: Add Node opens there, and the new node becomes the child (or the parent).
+			// The dashed line stays until Add Node closes.
+			connectDrop = { from: current.from, to: current.to, at: screenToWorld(mouse.x, mouse.y) };
+			toggleQuickAdd("drop");
+			return;
+		}
+		const temp = els.lines.querySelector(".temp-line");
+		if (temp) {
+			temp.remove();
+		}
+		const parent = current.from || target;
+		const child = current.to || target;
+		if (target && connect(parent, child)) {
+			commit();
 		}
 	}
 
@@ -2287,6 +2539,7 @@
 		const binds = settings.keybinds;
 
 		if (key === "Escape") {
+			clearLineSelection();
 			closePopups();
 			closePopup(els.help);
 			els.toolHelp.setAttribute("aria-expanded", "false");
@@ -2309,6 +2562,11 @@
 		const focused = active && active.classList && active.classList.contains("node") ? active : null;
 		const under = focused ? null : elementUnderMouse();
 		const node = focused ? getNode(focused.dataset.id) : nodeFromElement(under);
+		if (selectedLines.size > 0 && (matchesBind(key, binds.Delete) || key === "Delete" || key === "Backspace")) {
+			event.preventDefault();
+			deleteSelectedLines();
+			return;
+		}
 		if (matchesBind(key, binds.Delete) || key === "Delete") {
 			if (node) {
 				deleteNodeAndFocus(node);
