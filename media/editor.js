@@ -375,6 +375,17 @@
 		parent.outputs = parent.outputs.filter((id) => id !== child.id);
 	}
 
+	// The same rules as connect, without changes or messages
+	function canConnect(from, to) {
+		if (!from || !to || from === to) {
+			return false;
+		}
+		if (info(from).MaxOutputs === 0 || from.type === "Comment" || to.type === "Comment" || to.type === "Root") {
+			return false;
+		}
+		return !from.outputs.includes(to.id) && !descendants(to).has(from);
+	}
+
 	function connect(from, to) {
 		if (from === to) {
 			return false;
@@ -1224,8 +1235,42 @@
 		return box;
 	}
 
+	// The port that gets the connection if the mouse is released (or clicked) now
+	let connectTargetPort = null;
+
+	function clearConnectTarget() {
+		if (connectTargetPort) {
+			connectTargetPort.classList.remove("connect-target");
+			connectTargetPort = null;
+		}
+	}
+
+	// Marks the port of the node under the mouse when the connection can go there. Returns that node, or null.
+	function updateConnectTarget(from, to, under) {
+		const node = nodeFromElement(under);
+		const valid = node && (from ? canConnect(from, node) : canConnect(node, to));
+		const gui = valid ? guiById(node.id) : null;
+		const port = gui ? gui.querySelector(from ? ".input-port" : ".output-port") : null;
+		if (port !== connectTargetPort) {
+			clearConnectTarget();
+			if (port) {
+				port.classList.add("connect-target");
+				connectTargetPort = port;
+			}
+		}
+		return port ? node : null;
+	}
+
+	// Draws the line of a connection that is not complete, from the mouse position or, if the connection
+	// can go to the node under the mouse, to the port of that node
+	function drawConnectPreview(from, to, clientX, clientY) {
+		const target = updateConnectTarget(from, to, document.elementFromPoint(clientX, clientY));
+		drawTemporaryLine(from, to, screenToWorld(clientX, clientY), target);
+	}
+
 	// from: the parent node, or null when the drag started at the input port of "to"
-	function drawTemporaryLine(from, to, worldPoint) {
+	// target: the node at the other end, if the line snaps to its port
+	function drawTemporaryLine(from, to, worldPoint, target) {
 		let temp = els.lines.querySelector(".temp-line");
 		if (!temp) {
 			temp = document.createElementNS(SVG_NS, "g");
@@ -1238,9 +1283,14 @@
 			temp.appendChild(arrow);
 			els.lines.appendChild(temp);
 		}
-		const path = from
-			? curvePath(outputPoint(from), { x: worldPoint.x, y: worldPoint.y - 6 })
-			: curvePath(worldPoint, inputPoint(to));
+		let path;
+		if (target) {
+			path = from ? curvePath(outputPoint(from), inputPoint(target)) : curvePath(outputPoint(target), inputPoint(to));
+		} else if (from) {
+			path = curvePath(outputPoint(from), { x: worldPoint.x, y: worldPoint.y - 6 });
+		} else {
+			path = curvePath(worldPoint, inputPoint(to));
+		}
 		temp.children[0].setAttribute("d", path.d);
 		temp.children[1].setAttribute("d", path.arrow);
 	}
@@ -1761,6 +1811,7 @@
 			return;
 		}
 		linking = null;
+		clearConnectTarget();
 		els.viewport.classList.remove("placing");
 		els.hint.hidden = true;
 		const temp = els.lines.querySelector(".temp-line");
@@ -2166,7 +2217,7 @@
 		mouse.x = event.clientX;
 		mouse.y = event.clientY;
 		if (linking && !interaction) {
-			drawTemporaryLine(linking.from, linking.to, screenToWorld(event.clientX, event.clientY));
+			drawConnectPreview(linking.from, linking.to, event.clientX, event.clientY);
 		}
 		if (!interaction) {
 			return;
@@ -2226,7 +2277,7 @@
 				if (Math.abs(event.clientX - interaction.startMouse.x) + Math.abs(event.clientY - interaction.startMouse.y) >= 4) {
 					interaction.moved = true;
 				}
-				drawTemporaryLine(interaction.from, interaction.to, screenToWorld(event.clientX, event.clientY));
+				drawConnectPreview(interaction.from, interaction.to, event.clientX, event.clientY);
 				break;
 			}
 		}
@@ -2274,7 +2325,7 @@
 				if (!current.moved) {
 					// A click, not a drag: the connection continues until the next click
 					startLinking(current.from, current.to);
-					drawTemporaryLine(current.from, current.to, screenToWorld(mouse.x, mouse.y));
+					drawConnectPreview(current.from, current.to, mouse.x, mouse.y);
 					break;
 				}
 				finishConnect(current, elementUnderMouse());
@@ -2291,6 +2342,7 @@
 
 	// Ends a connection from a port at an element: a node connects, empty canvas opens Add Node
 	function finishConnect(current, under) {
+		clearConnectTarget();
 		const target = nodeFromElement(under);
 		const onCanvas = !target && under && els.viewport.contains(under) && !under.closest(".weight");
 		if (onCanvas && els.quickAdd.hidden) {

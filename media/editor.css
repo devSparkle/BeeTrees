@@ -502,6 +502,24 @@ dd {
 	background: var(--vscode-button-hoverBackground);
 }
 
+/* The port that gets the connection when the mouse is released (or clicked) now */
+.port.connect-target {
+	transform: scale(1.5);
+	background: var(--vscode-button-hoverBackground);
+	box-shadow: 0 0 0 2px var(--focus);
+	animation: port-pulse 1s ease-out infinite;
+}
+
+/* Reduced motion stops the pulse; the larger port and the ring stay */
+@keyframes port-pulse {
+	from {
+		box-shadow: 0 0 0 2px var(--focus), 0 0 0 2px var(--focus);
+	}
+	to {
+		box-shadow: 0 0 0 2px var(--focus), 0 0 0 12px transparent;
+	}
+}
+
 .options {
 	position: absolute;
 	left: 5%;
@@ -1095,6 +1113,12 @@ dd {
 		forced-color-adjust: none;
 		background: ButtonText;
 		border-color: Canvas;
+	}
+
+	.port.connect-target {
+		background: Highlight;
+		box-shadow: 0 0 0 2px Highlight;
+		animation: none;
 	}
 
 	.size-dragger {
