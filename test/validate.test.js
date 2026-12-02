@@ -76,6 +76,15 @@ test("Blackboard Query with the Text choice and no text", () => {
 	assert.ok(!messages(validateTree(tree)).some((text) => text.includes("text that the value")));
 });
 
+test("Blackboard Query with Entity board clear and no board name", () => {
+	const tree = load();
+	const query = node(tree, "Node4");
+	query.params.Board = { className: "StringValue", value: "" };
+	assert.ok(messages(validateTree(tree)).includes("Enter the name of the shared blackboard, or check Entity board."));
+	query.params.Board.value = "WorldStates";
+	assert.ok(!messages(validateTree(tree)).some((text) => text.includes("shared blackboard")));
+});
+
 test("Tree node: empty TreeID, a TreeID that is not in the workspace, and a TreeID that more than one tree uses", () => {
 	const tree = load();
 	const tree2 = node(tree, "Wander");

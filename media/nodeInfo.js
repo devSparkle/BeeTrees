@@ -5,6 +5,9 @@
 	Choices makes the parameter a dropdown: a list of [label, value]. A value of null is the
 	"other" choice: a second row (OtherDisplay, OtherPlaceholder) holds free text.
 	Aliases maps more stored values to a choice value.
+	Toggle makes the parameter a checkbox: checked stores the Toggle value, and clear shows
+	the second row (OtherDisplay, OtherPlaceholder) for free text.
+	OtherLabel is the screen reader name of the second row. The default is OtherDisplay.
 */
 
 (function () {
@@ -111,10 +114,14 @@
 					Board: {
 						Sort: 1,
 						Default: "Entity",
-						Placeholder: "Enter shared board name here",
+						Display: "Entity board",
+						Toggle: "Entity",
+						OtherDisplay: "Board name",
+						OtherPlaceholder: "Enter shared board name",
 						Input: function (text) {
-							const lower = String(text).toLowerCase();
-							if (!/\S/.test(text) || lower === "none" || lower === "na") {
+							// The runtime compares "Entity" with case, so any case of "entity" selects the entity board
+							const lower = String(text).trim().toLowerCase();
+							if (lower === "entity" || lower === "none" || lower === "na") {
 								return ["Entity"];
 							}
 							return [String(text)];
@@ -128,11 +135,12 @@
 						Choices: [["Set", "set"], ["Unset", "unset"], ["True", "true"], ["False", "false"], ["Equal to string", null]],
 						Aliases: { nil: "unset" },
 						OtherDisplay: "Text",
+						OtherLabel: "Value is equal to string",
 						OtherPlaceholder: "Enter text to match",
 						Input: textInput
 					}
 				},
-				Description: "Performs a query on an index of a blackboard. This will use the entity's blackboard by default, but you can specify a shared blackboard to use.\n\n" +
+				Description: "Performs a query on an index of a blackboard. When Entity board is checked, this uses the blackboard of the object that runs the tree. Clear it to enter the name of a shared blackboard to use. Register shared blackboards with BehaviorTreeCreator:RegisterSharedBlackboard(name, table).\n\n" +
 					"Checks the value of blackboard[key]. It returns success if the Value parameter is:\n" +
 					"• True, and the value is true.\n" +
 					"• False, and the value is false.\n" +

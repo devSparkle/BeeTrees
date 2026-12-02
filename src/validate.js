@@ -74,6 +74,10 @@ function validateTree(tree, options) {
 			if (isBlank(paramValue(node, "Key"))) {
 				add(node, "warning", "Enter the Key that this query reads.");
 			}
+			// An empty Board is a clear Entity board checkbox with no board name
+			if (isBlank(paramValue(node, "Board"))) {
+				add(node, "warning", "Enter the name of the shared blackboard, or check Entity board.");
+			}
 			// An empty Value is the Text choice with no text
 			if (paramValue(node, "Value") === "") {
 				add(node, "warning", "Enter the text that the value must match, or select a different \"Value is\" option.");

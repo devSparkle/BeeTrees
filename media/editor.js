@@ -976,6 +976,9 @@
 		if (paramInfo.Choices) {
 			return buildChoiceRows(node, key, paramInfo, row);
 		}
+		if (paramInfo.Toggle !== undefined) {
+			return buildToggleRows(node, key, paramInfo, row);
+		}
 
 		const input = el("input", "param-value");
 		input.spellcheck = false;
@@ -1055,16 +1058,40 @@
 			commit();
 		});
 		row.appendChild(select);
-		if (current !== null) {
-			return row;
-		}
+		return current === null ? withOtherRow(node, key, paramInfo, row) : row;
+	}
 
+	// A checkbox. Checked stores the Toggle value. Clear shows a second row with a text field for the value.
+	// The stored value stays one string, so the tree file does not change.
+	function buildToggleRows(node, key, paramInfo, row) {
+		const parameter = node.params[key];
+		const checked = parameter.value === paramInfo.Toggle;
+		const button = el("button", "param-value param-bool");
+		button.setAttribute("role", "checkbox");
+		button.setAttribute("aria-checked", String(checked));
+		button.setAttribute("aria-label", paramInfo.Display || key);
+		button.dataset.field = "param:" + key;
+		if (checked) {
+			button.appendChild(icon("check"));
+		}
+		button.addEventListener("click", () => {
+			parameter.value = checked ? "" : paramInfo.Toggle;
+			commit();
+		});
+		row.appendChild(button);
+		return checked ? row : withOtherRow(node, key, paramInfo, row);
+	}
+
+	// Adds the second row of a dropdown or checkbox: a text field that holds the value
+	function withOtherRow(node, key, paramInfo, row) {
+		const parameter = node.params[key];
+		const otherText = paramInfo.OtherDisplay || "Text";
 		const otherRow = el("div", "param");
-		otherRow.appendChild(el("span", "param-key", paramInfo.OtherDisplay || "Text"));
+		otherRow.appendChild(el("span", "param-key", otherText));
 		const input = el("input", "param-value");
 		input.spellcheck = false;
 		input.placeholder = paramInfo.OtherPlaceholder || "";
-		input.setAttribute("aria-label", labelText + " " + (paramInfo.OtherDisplay || "Text"));
+		input.setAttribute("aria-label", paramInfo.OtherLabel || otherText);
 		input.dataset.field = "param:" + key + ":other";
 		input.value = String(parameter.value);
 		input.addEventListener("keydown", (event) => {
@@ -1078,7 +1105,7 @@
 		input.addEventListener("change", () => {
 			const result = paramInfo.Input ? paramInfo.Input(input.value) : [input.value];
 			if (result && result[0] !== undefined && result[0] !== null && result[0] !== parameter.value) {
-				// Text that is the same as a choice (for example "true") selects that choice
+				// Text that is the same as a choice (for example "true", or "entity" for the board) selects that choice
 				parameter.value = result[0];
 				commit();
 				return;
