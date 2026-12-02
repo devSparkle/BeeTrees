@@ -319,6 +319,7 @@ const WEBVIEW_COMMANDS = [
 const ACCESSIBILITY_HELP = [
 	"Tab moves focus to the tree. The arrow keys move between nodes: Down and Up go to the next and previous node, Right goes to the first child, and Left goes to the parent. Home and End go to the first and last node.",
 	"Enter edits the fields of a node. Enter or Escape in a field goes back to the node.",
+	"Delete or Backspace deletes the focused node.",
 	"Shift and an arrow key move the node and its children. Add Alt for large steps.",
 	"Shift+F10 or the context menu key opens the node actions: connect, disconnect, move, resize, duplicate, edit and delete. All actions are also in the Command Palette, with the prefix \"BeeTrees\".",
 	"The single-key shortcuts come from the \"beetrees.keybinds\" setting. An empty value turns a key off. You can also bind the BeeTrees commands in the Keyboard Shortcuts editor.",

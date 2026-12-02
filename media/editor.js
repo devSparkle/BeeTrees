@@ -1732,7 +1732,7 @@
 		const list = el("dl", "binds");
 		const keybind = (value) => (typeof value === "string" && value !== "" ? value : "Off");
 		const binds = [
-			["Delete", keybind(settings.keybinds.Delete)],
+			["Delete", [settings.keybinds.Delete, "Delete", "Backspace"].filter((value) => typeof value === "string" && value !== "").join(" / ")],
 			["Duplicate", keybind(settings.keybinds.Duplicate)],
 			["Duplicate Task with New File", keybind(settings.keybinds.DuplicateNewFile)],
 			["Edit Task", keybind(settings.keybinds.Edit)],
@@ -2700,8 +2700,9 @@
 			deleteSelectedLines();
 			return;
 		}
-		if (matchesBind(key, binds.Delete) || key === "Delete") {
+		if (matchesBind(key, binds.Delete) || key === "Delete" || key === "Backspace") {
 			if (node) {
+				event.preventDefault();
 				deleteNodeAndFocus(node);
 				return;
 			}
