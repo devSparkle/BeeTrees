@@ -2,7 +2,7 @@
 	"name": "beetrees",
 	"displayName": "BeeTrees: Behavior Tree Editor",
 	"description": "Visual behavior tree editor for Roblox projects that use Rojo. Based on the BTrees Studio plugin by tyridge77 and defaultio. The trees run with BehaviorTreeCreator and BehaviorTree5.",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"publisher": "devsparkle",
 	"license": "GPL-3.0-only",
 	"engines": {
