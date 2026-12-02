@@ -170,3 +170,80 @@ test("A Source parameter is a task reference only on a task", () => {
 	assert.strictEqual(parsed.nodes.find((n) => n.id === "bt-seq").task, undefined);
 	assert.deepStrictEqual(JSON.parse(format.serializeTree(parsed, json)).tree.Nodes.Node2.Parameters.Source, source);
 });
+
+// A tree with Overture task nodes, saved once. "a" and "b" use "Attack", "c" uses "Patrol", "d" has no module name.
+function buildOverture() {
+	const tree = format.createTree("Overture");
+	const overture = (id, name, moduleName) => ({ id: id, name: name, type: format.OVERTURE_TYPE, position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: { Module: { className: "StringValue", value: moduleName } }, index: 0, attributes: {}, folderExtra: {}, extra: {} });
+	const sequence = { id: "bt-seq", name: "Node2", type: "Sequence", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: ["bt-a", "bt-b", "bt-c", "bt-d", "bt-task"], params: {}, index: 0, attributes: {}, folderExtra: {}, extra: {} };
+	const task = { id: "bt-task", name: "Wander", type: "Task", position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: {}, index: 0, task: "bt-module", attributes: {}, folderExtra: {}, extra: {} };
+	tree.nodes[0].outputs = ["bt-seq"];
+	tree.nodes.push(sequence, overture("bt-a", "A", "Attack"), overture("bt-b", "B", "Attack"), overture("bt-c", "C", "Patrol"), overture("bt-d", "D", ""), task);
+	// A task file with the same key as a bridge
+	tree.tasks.push({ id: "bt-module", path: "Attack.luau", attributes: {}, extra: {} });
+	const text = format.serializeTree(tree);
+	return { tree: tree, text: text, json: JSON.parse(text) };
+}
+
+test("An Overture task is an External Task whose Source is a generated bridge", () => {
+	const { json } = buildOverture();
+	const nodes = json.tree.Nodes;
+	const tasks = json.tree.Tasks;
+	assert.strictEqual(nodes.A.Type.$properties.Value, "External Task");
+	assert.strictEqual(nodes.A.$attributes.BeeTrees_Overture, "Attack");
+	assert.strictEqual(nodes.A.Parameters.Module, undefined, "The module name is only in the attribute");
+	const bridgeId = nodes.A.Parameters.Source.$attributes.Rojo_Target_Value;
+	assert.strictEqual(nodes.B.Parameters.Source.$attributes.Rojo_Target_Value, bridgeId, "Nodes with the same module name share one bridge");
+	assert.notStrictEqual(nodes.C.Parameters.Source.$attributes.Rojo_Target_Value, bridgeId);
+	assert.strictEqual(nodes.D.Parameters.Source, undefined, "No bridge without a module name");
+	assert.strictEqual(nodes.D.$attributes.BeeTrees_Overture, "");
+
+	assert.strictEqual(tasks.Attack.$path, "Attack.luau", "The task file keeps its key");
+	const bridge = tasks.Attack_2;
+	assert.strictEqual(bridge.$className, "ModuleScript");
+	assert.strictEqual(bridge.$path, undefined);
+	assert.deepStrictEqual(bridge.$attributes, { Rojo_Id: bridgeId, BeeTrees_Overture: "Attack" });
+	assert.ok(bridge.$properties.Source.includes("return require(game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Overture\")):LoadLibrary(\"Attack\")\n"));
+	assert.strictEqual(tasks.Patrol.$attributes.BeeTrees_Overture, "Patrol");
+	assert.strictEqual(Object.keys(tasks).filter((key) => !key.startsWith("$")).length, 3);
+});
+
+test("An Overture task loads with its module name, and a second save gives the same text", () => {
+	const { text, json } = buildOverture();
+	const parsed = format.parseTree(text);
+	const a = parsed.nodes.find((n) => n.id === "bt-a");
+	assert.strictEqual(a.type, format.OVERTURE_TYPE);
+	assert.deepStrictEqual(a.params, { Module: { className: "StringValue", value: "Attack" } });
+	assert.strictEqual(a.task, undefined);
+	assert.deepStrictEqual(a.attributes, {});
+	assert.strictEqual(parsed.nodes.find((n) => n.id === "bt-d").type, format.OVERTURE_TYPE, "A node without a module name stays an Overture task");
+	assert.deepStrictEqual(parsed.tasks.map((task) => task.id), ["bt-module"], "A bridge is not a task module");
+	assert.strictEqual(format.serializeTree(parsed, json), text);
+});
+
+test("A save uses the bridge IDs of the previous file again, and removes unused bridges", () => {
+	const { tree, json } = buildOverture();
+	const oldId = json.tree.Nodes.A.Parameters.Source.$attributes.Rojo_Target_Value;
+	// The webview copy of the tree: C changes its module name to "Attack"
+	const copy = JSON.parse(JSON.stringify(tree));
+	copy.nodes.find((n) => n.id === "bt-c").params.Module.value = "Attack";
+	const saved = JSON.parse(format.serializeTree(copy, json)).tree;
+	assert.strictEqual(saved.Nodes.C.Parameters.Source.$attributes.Rojo_Target_Value, oldId);
+	assert.strictEqual(saved.Tasks.Patrol, undefined, "A bridge that no node uses is removed");
+	assert.strictEqual(saved.Tasks.Attack_2.$attributes.Rojo_Id, oldId);
+});
+
+test("A module name with quotes and control characters gives a valid Luau string", () => {
+	const tree = format.createTree("Escape");
+	tree.nodes.push({ id: "bt-a", name: "A", type: format.OVERTURE_TYPE, position: [0.5, 0, 0.5, 0], size: [260, 92], outputs: [], params: { Module: { className: "StringValue", value: "a\"b\\c\nd" } }, index: 0, attributes: {}, folderExtra: {}, extra: {} });
+	const source = Object.values(JSON.parse(format.serializeTree(tree)).tree.Tasks).find((module) => module.$properties).$properties.Source;
+	assert.ok(source.includes(":LoadLibrary(\"a\\\"b\\\\c\\010d\")"));
+});
+
+test("An External Task without the Overture attribute is a normal task", () => {
+	const { json } = buildOverture();
+	delete json.tree.Nodes.A.$attributes.BeeTrees_Overture;
+	const a = format.parseTree(JSON.stringify(json)).nodes.find((n) => n.id === "bt-a");
+	assert.strictEqual(a.type, "Task");
+	assert.strictEqual(a.task, json.tree.Nodes.A.Parameters.Source.$attributes.Rojo_Target_Value);
+});

@@ -117,3 +117,13 @@ test("A task without a task module", () => {
 		assert.ok(problems.some((problem) => problem.nodeId === task.id && problem.severity === "error" && problem.message === "This task has no task file."));
 	}
 });
+
+test("Overture task without a module name", () => {
+	const tree = load();
+	tree.nodes.push({ id: "bt-ov", name: "Ov", type: "Overture Task", outputs: [], params: { Module: { className: "StringValue", value: " " } } });
+	node(tree, "Root").outputs.push("bt-ov");
+	const problems = validateTree(tree, {});
+	assert.ok(problems.some((problem) => problem.nodeId === "bt-ov" && problem.severity === "error" && problem.message === "Enter the name of the Overture library that this task runs."));
+	tree.nodes.find((item) => item.id === "bt-ov").params.Module.value = "Attack";
+	assert.ok(!validateTree(tree, {}).some((problem) => problem.nodeId === "bt-ov"));
+});

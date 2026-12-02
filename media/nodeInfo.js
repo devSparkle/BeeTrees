@@ -48,6 +48,7 @@
 		Fail: "error",
 		Repeat: "debug-rerun",
 		Task: "symbol-method",
+		"Overture Task": "package",
 		"Blackboard Query": "database",
 		Tree: "type-hierarchy",
 		Root: "debug-start",
@@ -112,6 +113,15 @@
 				Name: "Task",
 				MaxOutputs: 0,
 				Description: "A Task is a node which takes care of all the dirty work in its run method, which returns SUCCESS, FAIL or RUNNING. To edit the source of a task click the edit button below the node."
+			},
+			{
+				Name: "Overture Task",
+				MaxOutputs: 0,
+				Parameters: {
+					Module: { Default: "", Placeholder: "Enter Overture library name", Input: textInput }
+				},
+				Description: "Runs an Overture library as a task. Module is the name of a ModuleScript with the oLibrary tag. The library must return start, run and finish functions, the same as a task file.\n\n" +
+					"The tree file gets a small bridge module that calls Overture:LoadLibrary(Module). The runtime does not need a change."
 			},
 			{
 				Name: "Blackboard Query",
