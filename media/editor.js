@@ -1222,7 +1222,8 @@
 		return box;
 	}
 
-	function drawTemporaryLine(from, worldPoint) {
+	// from: the parent node, or null when the drag started at the input port of "to"
+	function drawTemporaryLine(from, to, worldPoint) {
 		let temp = els.lines.querySelector(".temp-line");
 		if (!temp) {
 			temp = document.createElementNS(SVG_NS, "g");
@@ -1235,7 +1236,9 @@
 			temp.appendChild(arrow);
 			els.lines.appendChild(temp);
 		}
-		const path = curvePath(outputPoint(from), { x: worldPoint.x, y: worldPoint.y - 6 });
+		const path = from
+			? curvePath(outputPoint(from), { x: worldPoint.x, y: worldPoint.y - 6 })
+			: curvePath(worldPoint, inputPoint(to));
 		temp.children[0].setAttribute("d", path.d);
 		temp.children[1].setAttribute("d", path.arrow);
 	}
@@ -1293,7 +1296,9 @@
 		const fromCommand = source === "command";
 		// A child can not be a Root or a Comment
 		for (const item of els.quickAddList.querySelectorAll(".quick-item")) {
-			item.hidden = connectDrop !== null && (item.dataset.category === "Root" || item.dataset.category === "Comment");
+			item.hidden = connectDrop !== null && (connectDrop.from
+				? item.dataset.category === "Root" || item.dataset.category === "Comment"
+				: item.dataset.category === "Comment" || item.dataset.maxOutputs === "0");
 		}
 		for (const group of els.quickAddList.querySelectorAll(".quick-group")) {
 			group.hidden = !group.querySelector(".quick-item:not([hidden])");
@@ -1363,6 +1368,9 @@
 	function buildQuickItem(nodeInfo) {
 		const item = el("button", "quick-item");
 		item.dataset.category = nodeInfo.Type;
+		if (nodeInfo.MaxOutputs !== undefined) {
+			item.dataset.maxOutputs = String(nodeInfo.MaxOutputs);
+		}
 		const itemIcon = el("span", "quick-icon");
 		itemIcon.appendChild(icon(nodeInfo.Icon));
 		item.appendChild(itemIcon);
@@ -1382,7 +1390,10 @@
 			// A click from the keyboard has no mouse position (detail is 0)
 			const fromKeyboard = event.detail === 0;
 			let at;
-			if (drop) {
+			if (drop && drop.to) {
+				// The bottom center of the new parent goes to the drop point
+				at = { x: drop.at.x - 130, y: drop.at.y - defaultHeight({ type: nodeInfo.Name, params: {} }) };
+			} else if (drop) {
 				// The top center of the new node goes to the drop point
 				at = { x: drop.at.x - 130, y: drop.at.y };
 			} else if (fromKeyboard && fromNode) {
@@ -1396,8 +1407,10 @@
 			}
 			const created = createNode(nodeInfo.Name, null, at);
 			let text = "Added " + created.name;
-			if (drop && tree.nodes.includes(drop.from) && connect(drop.from, created)) {
+			if (drop && drop.from && tree.nodes.includes(drop.from) && connect(drop.from, created)) {
 				text += " as a child of " + drop.from.name;
+			} else if (drop && drop.to && tree.nodes.includes(drop.to) && connect(created, drop.to)) {
+				text += " as the parent of " + drop.to.name;
 			}
 			// From a focused node, the new node becomes its child, if the node has a free output
 			if (fromKeyboard && fromNode) {
@@ -1474,7 +1487,7 @@
 				"• Drag the background or scroll to pan.\n" +
 				"• Ctrl+scroll, a trackpad pinch or the zoom buttons zoom. The \"beetrees.mouseWheel\" setting can make scroll zoom.\n" +
 				"• Drag a node onto the trash, or click its trash button, to delete it.\n" +
-				"• Drag from the bottom circle of a node to the top of another node to connect them.\n" +
+				"• Drag from the bottom circle of a node to another node to connect them. Drag from the top circle to connect the node to a parent.\n" +
 				"• Release the line on empty canvas to add a new child there.\n" +
 				"• Right-click a node for its actions, for example \"Connect To...\".",
 			"Keyboard:\n" +
@@ -2071,7 +2084,14 @@
 			return;
 		}
 		if (target.closest(".output-port")) {
-			interaction = { kind: "connect", from: node };
+			interaction = { kind: "connect", from: node, to: null };
+			els.viewport.setPointerCapture(event.pointerId);
+			event.preventDefault();
+			return;
+		}
+		if (target.closest(".input-port")) {
+			// Reverse direction: the drag ends on the parent
+			interaction = { kind: "connect", from: null, to: node };
 			els.viewport.setPointerCapture(event.pointerId);
 			event.preventDefault();
 			return;
@@ -2160,7 +2180,7 @@
 				break;
 			}
 			case "connect": {
-				drawTemporaryLine(interaction.from, screenToWorld(event.clientX, event.clientY));
+				drawTemporaryLine(interaction.from, interaction.to, screenToWorld(event.clientX, event.clientY));
 				break;
 			}
 		}
@@ -2211,7 +2231,7 @@
 				if (onCanvas && els.quickAdd.hidden) {
 					// Dropped on empty canvas: Add Node opens there, and the new node becomes the child.
 					// The dashed line stays until Add Node closes.
-					connectDrop = { from: current.from, at: screenToWorld(mouse.x, mouse.y) };
+					connectDrop = { from: current.from, to: current.to, at: screenToWorld(mouse.x, mouse.y) };
 					toggleQuickAdd("drop");
 					break;
 				}
@@ -2219,7 +2239,9 @@
 				if (temp) {
 					temp.remove();
 				}
-				if (target && connect(current.from, target)) {
+				const parent = current.from || target;
+				const child = current.to || target;
+				if (target && connect(parent, child)) {
 					commit();
 				}
 				break;

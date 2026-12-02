@@ -489,6 +489,7 @@ dd {
 
 .input-port {
 	top: -8px;
+	cursor: crosshair;
 }
 
 .output-port {
