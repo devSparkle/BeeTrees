@@ -1,4 +1,5 @@
-const SUCCESS, FAIL, RUNNING = 1,2,3
+--!nolint LocalUnused
+const SUCCESS, FAIL, RUNNING = 1, 2, 3
 const task = {}
 
 type Object = {
@@ -14,29 +15,29 @@ type Object = {
 	-- these can be read from and written to by the tree using the Blackboard node, and can be accessed in tasks via object.Blackboard
 --
 
-function task.start(obj: Object, ...)
+function task.start(self: Object, ...)
 	--[[
 		(optional) this function is called directly before the run method
 		is called. It allows you to setup things before starting to run
 		Beware: if task is resumed after calling running(), start is not called.
 	--]]
 	
-	const Blackboard = obj.Blackboard
+	const Blackboard = self.Blackboard
 	
 end
 
-function task.finish(obj: Object, status: number, ...)
+function task.finish(self: Object, status: number, ...)
 	--[[
 		(optional) this function is called directly after the run method
 		is completed with either success() or fail(). It allows you to clean up
 		things, after you run the task.
 	--]]
 	
-	const Blackboard = obj.Blackboard
+	const Blackboard = self.Blackboard
 	
 end
 
-function task.run(obj: Object, ...): number
+function task.run(self: Object, ...): number
 	--[[
 		This is the meat of your task. The run method does everything you want it to do.
 		
@@ -46,7 +47,7 @@ function task.run(obj: Object, ...): number
 			RUNNING - The task is still running and will be called directly from parent node
 	--]]
 	
-	const Blackboard = obj.Blackboard
+	const Blackboard = self.Blackboard
 	
 	return SUCCESS
 end
